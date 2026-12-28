@@ -1,0 +1,100 @@
+# Android
+
+The port is an APK host: a .NET-for-Android app hands the engine's Vulkan layer a window surface, the engine boots on it and draws the loading
+screen. That is today's end of boot: `AndroidGameLoop` draws loading frames until the surface goes; the world boot (scene, renderers, session,
+interface) is not implemented. `LoadUi` is stubbed under `MEITOU_ANDROID` (`PlayerInterface.Ui.cs`): the faithful interface is built from the
+original's `.layout` files, which the content stage does not carry, so the interface stays unbuilt there. Engine-side changes stay platform-gated
+(`MEITOU_ANDROID` / `MEITOU_NO_ADMIN` compile guards, or pure-Vulkan runtime code), so the desktop build compiles unchanged.
+**Observed** on a Samsung Galaxy S25 (Adreno 830); device facts below carry that unless marked otherwise.
+
+## APK host
+
+- `src/Meitou.Droid`: a `net11.0-android` Debug APK host, id `com.meitou.android`, assembly `meitou-android`, min API 26. One `MainActivity`
+  (full-screen landscape) holds one `SurfaceView`; each live surface gets a render thread (`AndroidRenderLoop`) running the engine, so the
+  Vulkan device is created and released inside the surface's lifetime (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`).
+- Deliberately out of `MeitouClient.slnx`: the repo-root solution build (CI's `dotnet test`) must never require the .NET-for-Android workload.
+  Precedent: `Meitou.References.csproj`, likewise packed outside the solution (`tools/scripts/package-references.ps1`).
+  `.github/workflows/android-apk.yml` is the one CI path that installs the `android` workload, builds the project with `-p:MeitouMetal=false`
+  and uploads the debug-signed APK. `MeitouMetal` is off because the Android path is Vulkan-only (the flag matters on macOS builds, where it
+  defaults on). Building by hand needs a dotnet SDK with the `android` workload installed (`global.json` pins SDK 11).
+- The APK must stand alone: `EmbedAssembliesIntoApk` (a Debug fast-deploy APK carries no managed assemblies otherwise) and
+  `AndroidLinkMode=None` — nothing is trimmed from the shipped assemblies.
+
+## The surface seam
+
+- `VulkanDeviceOptions.CreateSurface` + `InstanceExtensions` (`Rendering/Gpu/Core/`) let a host app give the device its surface.
+  `AndroidSurfaceFactory` (`Rendering/Display/AndroidVulkan.cs`) adds `VK_KHR_android_surface` and makes the surface from an `ANativeWindow`
+  pointer; `IAndroidSurfaceHost` (`Rendering/Display/AndroidSurface.cs`) is what the host app implements. `MainActivity` takes the pointer with
+  the NDK's `ANativeWindow_fromSurface` (Mono.Android binds no `ANativeWindow`).
+- `VulkanDevice.RequireLoader` names `libvulkan.so` on Android (its linker namespace's soname; desktop keeps `libvulkan.so.1` et al.).
+- `GameHost.Run` takes the `AndroidGameLoop` when `RunExternalSurface` was handed a surface (`GameHost.Android.cs`) — runtime dispatch, since
+  the loop is pure Vulkan and managed and compiles unused on desktop.
+
+## Meitou.Game's Android gates (one line each; `Meitou.Game.csproj`)
+
+- The `Microsoft.AspNetCore.App` `FrameworkReference` is conditioned off Android: ASP.NET has no android runtime pack, and the condition also
+  reads `RuntimeIdentifier` because the app's per-ABI inner build names an android RID on this desktop-targeted project.
+- Android defines `MEITOU_NO_ADMIN` and `MEITOU_ANDROID`; the ten `Administration/*.cs` files that use ASP.NET are `Compile`-removed. Their
+  SQLite-backed records still compile (the hub's store and the economy data are built without the web server), and the dashboard's call sites
+  carry `MEITOU_NO_ADMIN` guards (`HeadlessGameLoop`, `ServerHubHost`, `TickWindow`).
+- The app's `ProjectReference` to the game sets `UndefineProperties="RuntimeIdentifier;SelfContained"`: the per-ABI packaging build's RID and
+  self-contained flag must not flow into the referenced desktop build, which stays plain framework-dependent (`SelfContained=false`).
+- The app's `DropTransitiveAspNetCore` target removes the AspNetCore `FrameworkReference` and runtime-pack entries from every list just before
+  `ResolveRuntimePackAssets`: NuGet's graph hands the app the desktop game's reference, and the resolver would otherwise ask for an android
+  pack that does not exist (NETSDK1082).
+
+## Running on a device
+
+- The app sets the engine's environment in-process before boot (`MainActivity.PrepareEngine`): `KENSHI_PATH` to the staged content under the
+  app's files dir, `MEITOU_DATA_DIR` to that files dir (`DataFolder`), `MEITOU_LOG_NAME` to `log.txt`. Android's base directory is the app's
+  writable files dir, so the engine's usual log tee writes `log.txt` there while `Console.Out` (the logcat writer) is its other half.
+- `AndroidEngine.Run` (`Host/`) is the entry: `GameInstall.Locate` against `KENSHI_PATH` (exit 1 without `data/gamedata.base`), then the
+  loading loop in Faithful UI mode with `NoPrecompile`.
+- The text painter (`DebugOverlay`) tries desktop system-font paths, then the game's Exo2; those paths do not exist on Android, so
+  `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement — without a font it logs and draws nothing.
+
+## Content tiers (Verified on the S25)
+
+- Tier A (minimal boot): `data/gamedata.base`, `resources.cfg` and `data/gui/fonts/Exo2-*.ttf` under `KENSHI_PATH` boot to the spinner-only
+  loading screen with the log advancing.
+- Tier C (full content): the base install minus every `audio` and `editor` folder, plus the `MeitouMobilePack` mod. One full bake run against a
+  base install projected a ~5.2 GB phone install, ~56% below the full install.
+- The tool (`tools/Meitou.MobilePack`; unlike the APK host, it is in the solution):
+  `meitou-mobilepack [--install <path>] [--out <path>] [--max-size 1024] [--dry-run] [--only <data-prefix>]... [--jobs n]`, plus
+  `--verify <baked mod> [--decode-checks n]` which reopens the baked `.dds` with the repo's reader and checks the pass-through contract.
+- What it bakes: it walks the install's `data\` (never entering `audio`, `editor`, `workshop`, `locale`, `icons`; the install is never written
+  to) and re-encodes desktop art into the loose-file mod `<out>\mods\MeitouMobilePack` under the same relative names: sides above `--max-size`
+  are halved to it with mip-step filtering, formats land on BC1/BC3/BC4/BC5 (the repo has no BC7 encoder, so BC7 sources fall to BC1/BC3; each
+  conversion's cost is tabled in `BAKE-REPORT.md`), and every file gets the full mip chain down to 1x1 because
+  `WorldTextureCache.CanUploadCompressed` uploads a stored BCn image straight to the GPU only with the full chain. As a mod it overrides base
+  files by name (the last registered location wins, [formats/overview](formats/overview.md) "Resource lookup and mod overrides").
+
+## Natives
+
+- Only two natives are staged in the repo, NDK r28-built arm64: `libshaderc_shared.so` and `libopenal.so`, under
+  `src/Meitou.Droid/native/arm64-v8a/` — the SDK packages that ABI-named-folder convention (`AndroidNativeLibrary`; the older
+  `EmbeddedNativeLibrary` action is refused in an app project). The APK workflow checks the built APK actually contains
+  `libshaderc_shared.so`, since a broken native stage shows no build error.
+- FreeType ships in FreeTypeSharp's own AAR (`libfreetype.so`), `e_sqlite3` in SQLitePCLRaw's android runtime assets, and `libvulkan.so` is an
+  AOSP public library — nothing to carry.
+- 16 KB page size: the staged shaderc and OpenAL pass (NDK r28 aligns by default). `e_sqlite3` and one .NET runtime-pack library do not
+  align: Android shows its warning dialog and loads them only because the build is debuggable — a release install needs aligned builds of
+  both. Silk's `Silk.NET.Windowing.Sdl` SDL2 libraries are unaligned too but never run (the host takes no SDL windowing path; their build
+  warning XA0141 is suppressed).
+
+## Device and emulator
+
+- The device gate (Vulkan 1.3 with dynamic rendering and Synchronization2 core; `VulkanDevice` picks no device without them) passes on the
+  S25's Adreno 830.
+- The `meitou-api36` emulator AVD (x86_64, gfxstream) is capped at Vulkan 1.3 — exactly at the gate — and serves as the test bed; it runs the
+  arm64 APK through Android's ARM translation.
+- Pre-rotation is not honoured yet: the presenter always creates its swapchain `PreTransform: Identity` (its final blit cannot rotate), so on
+  a rotated Android surface (which reports e.g. `ROTATE_90`) the compositor rotates the presented images instead — the swapchain log line says
+  `pre Identity`, and acquire and present report `Suboptimal` for the whole run (that permanent hint must not recreate the swapchain). Making
+  the presenter honour `currentTransform` is not implemented.
+
+## Code mods
+
+Code mods and Harmony are unsupported on Android: patching methods needs a JIT, and Android gives no app process one (an app process cannot
+make writable memory executable); the game's JIT publish is a standing modding contract
+([modding](modding.md) "Loading") that Android cannot meet.

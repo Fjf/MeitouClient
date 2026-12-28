@@ -74,6 +74,13 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// Vsync (FIFO), and whether the swapchain must be recreated at the next frame (true until the first).
     /// </summary>
     bool _vsync, _stale = true;
+
+    /// <summary>
+    /// The swapchain's surface wants a pre-rotation (Android reports <c>ROTATE_90</c> and such): the swapchain is made Identity and the compositor
+    /// rotates the presented image, which makes every acquire and present report <c>Suboptimal</c> as a permanent hint. That hint must then not
+    /// recreate the swapchain (the loop would never converge); real changes still arrive as out-of-date or a size change.
+    /// </summary>
+    bool _compositorRotates;
     /// <summary>
     /// Whether the driver may take the monitor for the window (<see cref="ExclusiveAllowed"/>), and whether an HDR10 swapchain is asked for
     /// (<see cref="WantHdr"/>).
@@ -245,7 +252,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
 
         if (r is not (Result.Success or Result.SuboptimalKhr)) _device.Check(r, "vkAcquireNextImageKHR");
-        if (r == Result.SuboptimalKhr) _stale = true;
+        if (r == Result.SuboptimalKhr && !_compositorRotates) _stale = true;
         _acquiredImage = true;
         return true;
     }
@@ -344,7 +351,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
         PresentTicks += Stopwatch.GetTimestamp() - presentStart;
         StageClock.Lap(StageClock.DriverWait, gpuTimestamp: false);
-        if (r is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr or Result.ErrorFullScreenExclusiveModeLostExt) _stale = true;
+        if (r is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr or Result.ErrorFullScreenExclusiveModeLostExt)
+        {
+            // A pre-rotated surface is suboptimal for the whole run: that hint alone must not recreate it (see _compositorRotates).
+            if (r != Result.SuboptimalKhr || !_compositorRotates) _stale = true;
+        }
         else _device.Check(r, "vkQueuePresentKHR");
         _acquiredImage = false;
     }
@@ -460,9 +471,9 @@ public sealed unsafe class VulkanPresenter : IDisposable
         _stale = false;
 
         // The log's proof of what the compositor will do with these images (silent where the surface is already upright, as on desktop).
-        string pre = caps.CurrentTransform == SurfaceTransformFlagsKHR.IdentityBitKhr
-            ? "" : $", pre Identity: the compositor rotates the surface's {caps.CurrentTransform}";
-        Console.WriteLine($"swapchain {_extent.Width}x{_extent.Height} {_format}{(HdrActive ? " HDR10" : "")}, {imageCount} images, {mode}{pre}");
+        _compositorRotates = caps.CurrentTransform is not (SurfaceTransformFlagsKHR.None or SurfaceTransformFlagsKHR.IdentityBitKhr);
+        Console.WriteLine($"swapchain {_extent.Width}x{_extent.Height} {_format}{(HdrActive ? " HDR10" : "")}, {imageCount} images, {mode}"
+            + (_compositorRotates ? $", pre Identity: the compositor rotates the surface's {caps.CurrentTransform}" : ""));
     }
 
     /// <summary>

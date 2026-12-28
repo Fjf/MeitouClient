@@ -1,0 +1,65 @@
+# Android debug APK: builds the Android host scaffold (src/Meitou.Droid) on pushes to master that touch it or the game's Android-gated
+# code, and on demand, and uploads the debug-signed APK as an artifact. Not on pull requests: it would run on nearly every game PR via
+# the src/Meitou.Game path and costs minutes; run it by hand on a branch when a device build is wanted.
+name: Android APK
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "src/Meitou.Droid/**"
+      - "src/Meitou.Game/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One build at a time: a newer master push supersedes the APK an older one was making.
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x # the channel global.json's 11.0.100 (rollForward latestFeature) rolls forward onto
+
+      - name: .NET-for-Android workload
+        run: dotnet workload install android
+
+      # The compile-time android.jar comes from the workload's Microsoft.Android.Ref pack, NOT an SDK platform package, and Google's
+      # repo has no platforms;android-37 yet (sdkmanager 'Failed to find package', Verified 2026-12-28). The port built against a local
+      # SDK carrying platforms;android-36 + build-tools;36.0.0, which a runner image may not prebake; install the pair best-effort and
+      # let the build itself be the authority on what it needs (|| true: an unavailable package must not fail a build that does not need it).
+      - name: Android SDK platform (best effort)
+        run: yes | sudo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
+
+      # Debug, not Release: the csproj conditions nothing on Configuration and only Debug has ever built it, and Debug (with the csproj's
+      # EmbedAssembliesIntoApk) already makes a standalone APK while keeping debug symbols in it for logcat. The toolchain debug-signs
+      # both configs alike without a keystore. MeitouMetal stays off, as on every Linux build.
+      - name: Build
+        run: dotnet build src/Meitou.Droid/Meitou.Droid.csproj -c Debug -p:MeitouMetal=false -p:AndroidSdkDirectory="$ANDROID_HOME"
+
+      - name: Short SHA
+        id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # The engine P/Invokes the shaderc compiler at runtime; the repo stages it in src/Meitou.Droid/native/arm64-v8a, which the SDK packs
+      # under that ABI folder. Its absence from the APK means the native staging broke, which no managed build error would show.
+      - name: Check native packaging
+        run: |
+          apk=$(ls src/Meitou.Droid/bin/Debug/net11.0-android/*-Signed.apk)
+          unzip -l "$apk" | grep 'lib/arm64-v8a/libshaderc_shared.so' || { echo 'libshaderc_shared.so missing from the APK.'; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk-${{ steps.sha.outputs.short }}
+          path: src/Meitou.Droid/bin/Debug/net11.0-android/*-Signed.apk
+          compression-level: 0
+          if-no-files-found: error

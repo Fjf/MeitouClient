@@ -59,4 +59,36 @@
     </ItemGroup>
   </Target>
 
+  <!-- 16 KB page size (the Android 16 launch warning): libSDL2.so and libe_sqlite3.so ship 4 KB-aligned. libSDL2.so belongs to
+       Silk.NET.Windowing.Sdl, whose SDL windowing path this host never takes (the engine draws through its own Vulkan layer), so it is dropped from
+       the package — which also ends the SDK's XA0141 complaint about this library. libe_sqlite3.so comes from SQLitePCLRaw's NuGet asset; a rebuilt,
+       16 KB-aligned copy (built outside this repo by the native staging agent) sits beside it per ABI, and when one exists the app packages that
+       and takes the NuGet copy out, so exactly one rides per ABI. The runtime's own libraries ship aligned from the current servicing packs. -->
+  <PropertyGroup>
+    <!-- The staging agent's 16 KB-aligned rebuilds, one folder per ABI (arm64-v8a, x86_64). Absent until they land; pass the property to point
+         elsewhere. Nothing changes while the folder does not exist. -->
+    <Meitou16KNativeDir Condition="'$(Meitou16KNativeDir)' == '' and Exists('$(TEMP)\opencode\native-android\staged16k')">$(TEMP)\opencode\native-android\staged16k</Meitou16KNativeDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Meitou16KNativeDir)' != ''">
+    <AndroidNativeLibrary Include="$(Meitou16KNativeDir)\arm64-v8a\libe_sqlite3.so" Condition="Exists('$(Meitou16KNativeDir)\arm64-v8a\libe_sqlite3.so')" />
+    <AndroidNativeLibrary Include="$(Meitou16KNativeDir)\x86_64\libe_sqlite3.so" Condition="Exists('$(Meitou16KNativeDir)\x86_64\libe_sqlite3.so')" />
+  </ItemGroup>
+
+  <!-- The SDL2 drop is at item level: the library-imports cache hands every AAR native to the packaging list as @(AndroidNativeLibrary), so taking
+       it out right after that cache is read keeps the disk copies intact (other consumers may re-enumerate them) and out of the package. -->
+  <Target Name="DropUnusedSdlNative" AfterTargets="_GetLibraryImports">
+    <ItemGroup>
+      <AndroidNativeLibrary Remove="@(AndroidNativeLibrary)" Condition="'%(Filename)%(Extension)' == 'libSDL2.so'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="DropPackagedSqliteWhenStaged" BeforeTargets="_IncludeNativeSystemLibraries" Condition="'$(Meitou16KNativeDir)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libe_sqlite3.so'
+          And ( ($([System.String]::new('%(Identity)').Contains('android-arm64')) And Exists('$(Meitou16KNativeDir)\arm64-v8a\libe_sqlite3.so'))
+             Or ($([System.String]::new('%(Identity)').Contains('android-x64')) And Exists('$(Meitou16KNativeDir)\x86_64\libe_sqlite3.so')) )" />
+    </ItemGroup>
+  </Target>
+
 </Project>

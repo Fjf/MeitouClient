@@ -26,6 +26,7 @@ Not built, by design: the original's developer key tools listed in [UI input](ga
 - [feedback](feedback.md): the in-game feedback button and its service, issue forms and the Haiku area labels
 - [macos-getting-started](macos-getting-started.md): playing and developing on a Mac: the game files, `KENSHI_PATH`, the launcher, the dev script
 - [macos-port](macos-port.md): running on MoltenVK, its constraints and fixes; the app bundle and Game Mode; the native Metal path next to it
+- [android-port](android-port.md): the APK host scaffold and its surface seam, the game's Android gates, staged content tiers, natives and the mobile bake tool
 - [metal-backend](metal-backend.md): a native Metal path next to Vulkan - what the spike proved and what a second backend would need
 - [metal-content-testability-plan](metal-content-testability-plan.md): the content/testability gaps and the order to close them
 - [metal-performance-memory](metal-performance-memory.md): the Metal frame-rate and bounded-memory plan (baseline, targets, order)
