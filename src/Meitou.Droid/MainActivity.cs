@@ -19,7 +19,7 @@ namespace Meitou.Droid;
 [Activity(Label = "Meitou", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar.Fullscreen",
     ScreenOrientation = ScreenOrientation.Landscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
         | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
-public sealed class MainActivity : Activity, ISurfaceHolderCallback
+public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
 {
     /// <summary>
     /// The logcat tag the engine's console lines carry.
