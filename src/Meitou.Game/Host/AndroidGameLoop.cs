@@ -5,6 +5,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Ui;
 
 namespace Meitou.Game.Host;
 
@@ -12,8 +13,8 @@ namespace Meitou.Game.Host;
 /// The Android loop: the engine's Vulkan device on the surface the Activity hands over, its presenter, overlay and loading screen, and the world
 /// boot behind that screen — the scene read, <see cref="GameBoot"/>, the audio and the shaders, then the session's ticks and the world's frames
 /// until the surface goes (docs/engine.md "GameHost keeps only its platform split"; the third loop after <see cref="GameLoop"/>'s window and the
-/// Metal loop). It presents world frames only: the interface's drawing (the title menu among them, whose screens the boot's LoadUi does build)
-/// joins the frames later, so the opened menu is not on the surface yet.
+/// Metal loop). Each frame draws the world, then the interface over it through the loading screen's painter — the boot's LoadUi builds the
+/// screens and <see cref="CreateInterfacePainter"/> gives them their drawing — under the loading cover while it is up (docs/android-port.md).
 /// </summary>
 sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 {
@@ -142,8 +143,9 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
     /// <summary>
     /// The world boot behind the loading screen, in the desktop loop's order (<see cref="GameLoop.LoadWorld"/> and what follows it): the scene
-    /// read on a worker, <see cref="GameBoot.Boot"/>, the audio, and the active settings' shaders. Its timing goes to the log; the loading screen
-    /// keeps drawing between the steps. A failed boot is logged and leaves the loop on its loading frames, so the screen shows how far it got.
+    /// read on a worker, <see cref="GameBoot.Boot"/>, the audio, the interface's painter, and the active settings' shaders. Its timing goes to the
+    /// log; the loading screen keeps drawing between the steps. A failed boot is logged and leaves the loop on its loading frames, so the screen
+    /// shows how far it got.
     /// </summary>
     void BootWorld()
     {
@@ -153,6 +155,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             if (!ReadScene()) return;
             host.BootHost.Boot(_context, interactive: true);
             host.Sound.AttachAudio();
+            CreateInterfacePainter();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
             PrecompileActiveShaders();
         }
@@ -174,8 +177,28 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         host.Transitions.BeginWarm();
         // The loop's marker for what the boot decided about the title menu, with the two verdicts the desktop's boot answers silently.
         Console.WriteLine($"title     after boot: menu opens {host.OpensOnTitle(true)}, screens built {host.Player.FaithfulScreens is not null}" +
-            " (the loop presents world frames only)");
+            " (the interface draws over the world from the first game frame)");
         Console.WriteLine($"android   world ready after {watch.Elapsed.TotalSeconds:0.0} s: drawing game frames");
+    }
+
+    /// <summary>
+    /// The interface's painter on the loading screen's overlay — the desktop loop's <c>CreateDebugTools</c> UI part without its
+    /// debug panels and settings panel: <see cref="PlayerInterface.CreateUiPainter"/> makes the faithful painter and the HUD composer over the
+    /// overlay the boot's LoadUi built screens for, the item icons connect, and the portrait bar gets the characters' atlas. With none of this the
+    /// interface has states but no way to be drawn; the desktop calls the same steps between its boot and its shader precompile.
+    /// </summary>
+    void CreateInterfacePainter()
+    {
+        if (_overlay is not { } overlay) return;
+
+        host.Player.CreateUiPainter(overlay, host.Assets.Find);
+        if (host.Player.HudComposer is { } hudComposer) hudComposer.Config = host.Config;
+        host.ItemIconFiles.ConnectItemIcons();
+        if (host.Gpu.Characters is { } portraits)
+        {
+            var (atlas, sampled) = portraits.PortraitAtlas;
+            host.Player.SetUiTexture(PortraitBar.PortraitTexture, atlas, sampled);
+        }
     }
 
     /// <summary>
@@ -259,7 +282,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
     /// <summary>
     /// One frame of the booted world, the desktop loop's shape without the window's input and tools: the covered-frame counts, the session's
-    /// ticks, what follows them between ticks, the camera from the rig, then the world drawn and presented.
+    /// ticks, what follows them between ticks, the camera from the rig, then the world drawn, the interface over it, and the frame presented.
     /// </summary>
     void RunGameFrame(double dt)
     {
@@ -278,8 +301,8 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     }
 
     /// <summary>
-    /// The world drawn into the presenter's backbuffer (the post chain finishes into it, as on the desktop), the loading screen over it while it
-    /// exits, and the frame presented.
+    /// The world drawn into the presenter's backbuffer (the post chain finishes into it, as on the desktop), the interface over it, the loading
+    /// screen over both while it is up, and the frame presented.
     /// </summary>
     void DrawGameFrame()
     {
@@ -289,14 +312,48 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         host.Gpu.Post!.Target = _presenter.Backbuffer!;
         host.FrameRunner.DrawWorld(width, height);
 
-        if (host.Transitions.Covered && host.Loader.Screen is { } screen && _overlay is { } painter)
+        // The painter's target is the backbuffer for the whole frame: the desktop's own path (its PrepareTargets' uiTarget) when nothing needs
+        // the world under the interface in a layer of its own — no frame generation, HDR output or clean screenshots here.
+        if (_overlay is { } painter)
         {
             painter.Target = _presenter.Backbuffer;
+            DrawInterface(painter, width, height);
+        }
+
+        if (host.Transitions.Covered && host.Loader.Screen is { } screen && _overlay is not null)
+        {
             screen.Draw(width, height);
         }
         else host.Loader.Screen?.ReleaseWhenGone();
 
         _presenter.Present();
+    }
+
+    /// <summary>
+    /// The game's interface over the drawn world — the desktop's <c>DrawInterface</c> and its <c>DrawHud</c> step, without the
+    /// debug panels, settings panel, cinema and photo tools Android has no keys for. The same showing rule (under the cover only the title's own
+    /// warm-up and the screen's exit draw it), the once-a-frame steering steps that keep hover and the world's press current, then the draw
+    /// itself, which flushes the painter; the sandbox's and the battle's own panels follow it as on the desktop.
+    /// </summary>
+    void DrawInterface(DebugOverlay painter, int width, int height)
+    {
+        bool covered = host.Transitions.Covered;
+        bool revealing = host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming
+            && host.Transitions.SkyArrival is null;
+        bool warmTitleUi = host.Transitions.Warming && host.Player.TitleOpen && host.Transitions.SkyArrival is null;
+        host.Player.UiVisible = (!covered || revealing || warmTitleUi) && !host.GameOptions.NoPopulation;
+
+        if (!covered && !host.GameOptions.NoPopulation)
+        {
+            host.Input.UpdateSharedPress();
+            host.Player.Steer();
+        }
+        host.Player.MoveMarker.FadeMarker();
+
+        if (!host.Player.UiVisible) return;
+        host.Player.Draw(painter, width, height);
+        if (host.Sandbox.IsSandbox) host.Sandbox.DrawSandbox(painter, width, height);
+        if (host.Battle.IsBattle) host.Battle.DrawBattleCounter(painter, width, height);
     }
 
     /// <summary>

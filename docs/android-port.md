@@ -1,10 +1,12 @@
 # Android
 
 The port is an APK host: a .NET-for-Android app hands the engine's Vulkan layer a window surface and the engine boots the world on it: the scene
-read behind the loading screen, `GameBoot`, then session ticks and world frames presented until the surface goes (`AndroidGameLoop`). The title
-menu opens its screens but nothing draws the interface yet (the loop presents world frames alone). The faithful interface builds from the
-original's `.layout` files, which the Tier-C stage carries (`data/gui`). **Observed** on a Samsung Galaxy S25 (Adreno 830) and the x64 emulator
-(Vulkan 1.3 gfxstream); device facts below carry that unless marked otherwise.
+read behind the loading screen, `GameBoot`, then session ticks and world frames presented until the surface goes (`AndroidGameLoop`). Each frame
+draws the interface over the world through the loading screen's `DebugOverlay`: after the boot, `CreateUiPainter` gives the built screens their
+faithful painter (the desktop's `CreateDebugTools` UI part), and the frame runs the desktop's showing rule, `Steer` and `PlayerInterface.Draw`
+under the loading cover. Touch reaches the widgets through `TouchInputAdapter`'s press/move/release into `PlayerInterface`. The faithful interface
+builds from the original's `.layout` files, which the Tier-C stage carries (`data/gui`). **Observed** on a Samsung Galaxy S25 (Adreno 830) and
+the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless marked otherwise.
 
 - The APK packs the game as its plain **desktop** assembly, so the `TargetPlatformIdentifier == 'Android'` gates in `Meitou.Game.csproj`
   (`MEITOU_ANDROID`, `MEITOU_NO_ADMIN`, the `Administration` compiles it drops) do not fire in it: the shipped binary is the desktop engine, and
@@ -59,6 +61,9 @@ original's `.layout` files, which the Tier-C stage carries (`data/gui`). **Obser
   case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).
 - The text painter (`DebugOverlay`) tries desktop system-font paths, then the game's Exo2; those paths do not exist on Android, so
   `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement — without a font it logs and draws nothing.
+- The interface draws at desktop scale (a phone round reviews that); the game's cursor sprite is not drawn and there is no pointer position until
+  the first touch, and the keyboard's tools (settings panel, hotkey overview, debug panels) are not wired. A later scene load re-shows the
+  loading screen over the UI (`ReleaseWhenGone` frees only its pictures; the next showing loads them again).
 
 ## Content tiers (Verified on the S25)
 
