@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Overlays;
 
 namespace Meitou.Game.Host;
@@ -127,6 +128,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         double nextBeat = HeartbeatSeconds;
         while (!surface.IsClosed)
         {
+            TouchInputAdapter.Advance(host);
             if (!host.Loader.LoadingFrame()) break;
 
             _frames++;
