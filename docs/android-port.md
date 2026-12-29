@@ -89,10 +89,11 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   `libshaderc_shared.so`, since a broken native stage shows no build error.
 - FreeType ships in FreeTypeSharp's own AAR (`libfreetype.so`), `e_sqlite3` in SQLitePCLRaw's android runtime assets, and `libvulkan.so` is an
   AOSP public library — nothing to carry.
-- 16 KB page size: the staged shaderc and OpenAL pass (NDK r28 aligns by default). `e_sqlite3` and one .NET runtime-pack library do not
-  align: Android shows its warning dialog and loads them only because the build is debuggable — a release install needs aligned builds of
-  both. Silk's `Silk.NET.Windowing.Sdl` SDL2 libraries are unaligned too but never run (the host takes no SDL windowing path; their build
-  warning XA0141 is suppressed).
+- 16 KB page size: every `.so` in the APK is compliant (`p_align ≥ 0x4000`, `p_offset ≡ p_vaddr (mod 16384)` on every LOAD — measured per
+  library against the installed `base.apk`, 2026-12-29) except XA's own `libmain.so` (0x1000, upstream tooling). The S25's install dialog
+  still lists three libs as 'Unknown error': `extractNativeLibs=true` ships them DEFLATE-packed and the checker cannot parse compressed zip
+  entries, so it flags parse failure, not misalignment; debuggable installs only, dismissible. Silk's SDL2 libraries are dropped from the
+  package outright (`DropUnusedSdlNative` item target; the host takes no SDL path).
 
 ## Device and emulator
 
