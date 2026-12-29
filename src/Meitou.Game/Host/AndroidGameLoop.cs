@@ -26,6 +26,20 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     static readonly TimeSpan FramePeriod = TimeSpan.FromMilliseconds(15);
 
     /// <summary>
+    /// The game frames' cap, read as the other loops read it: the launch flag's, else the config key the settings' Frame limit slider
+    /// saves (a fresh phone config comes with the boot's own 30, <see cref="MobileProfile.ApplyFrameLimit"/>). The presenter is
+    /// vsync-locked, so the cap lands as whole refreshes between presents (<see cref="FrameWait"/>), never a busy spin.
+    /// </summary>
+    readonly int _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
+
+    /// <summary>
+    /// Seconds taken off the wait for a capped frame, so the wait ends just before its next frame is due and the swapchain's acquire rounds
+    /// the present up to a whole refresh: the cap lands as a vsync multiple (<see cref="BackgroundPacing"/>'s pattern) at any panel rate,
+    /// never beating against the FIFO.
+    /// </summary>
+    const double PresentTolerance = 0.004;
+
+    /// <summary>
     /// Seconds between the alive lines the boot log gets while the loop runs (so a still screen proves the engine runs).
     /// </summary>
     const int HeartbeatSeconds = 10;
@@ -304,6 +318,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     /// </summary>
     void RunFrames()
     {
+        Console.WriteLine($"android   frames: vsync FIFO, limit {(_fpsLimit > 0 ? $"{_fpsLimit} fps" : "none")}");
         double nextBeat = HeartbeatSeconds;
         double last = _clock.Elapsed.TotalSeconds;
         while (!_quit && !surface.IsClosed)
@@ -312,6 +327,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             double now = _clock.Elapsed.TotalSeconds, dt = Math.Min(now - last, 0.25);
             last = now;
 
+            double? gameFrame = _worldBooted ? now : null;
             if (_worldBooted) RunGameFrame(dt);
             else
             {
@@ -328,8 +344,23 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
                     ? $"android   alive: {_frames} game frames, camera {host.Camera.Target.X:0}, {host.Camera.Target.Z:0}"
                     : $"android   alive: {_frames} loading frames drawn");
             }
-            Thread.Sleep(FramePeriod);
+
+            Thread.Sleep(FrameWait(gameFrame));
         }
+    }
+
+    /// <summary>
+    /// The wait before the next frame: <see cref="FramePeriod"/> between free frames (the swapchain's FIFO holds the longer part), and the rest
+    /// of the capped frame's span when the game frames are capped. The span counts from the frame's start, so a frame that ran past it waits
+    /// nothing (the cap never falls behind to catch up) and a cheap frame ends <see cref="PresentTolerance"/> before the span's end, where the
+    /// swapchain's acquire rounds its present up to a whole refresh.
+    /// </summary>
+    TimeSpan FrameWait(double? gameFrameStart)
+    {
+        if (gameFrameStart is not double start || _fpsLimit <= 0) return FramePeriod;
+
+        double remaining = start + 1.0 / _fpsLimit - PresentTolerance - _clock.Elapsed.TotalSeconds;
+        return remaining > FramePeriod.TotalSeconds ? TimeSpan.FromSeconds(remaining) : FramePeriod;
     }
 
     /// <summary>

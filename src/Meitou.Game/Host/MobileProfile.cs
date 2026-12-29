@@ -7,9 +7,10 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The Android boot's graphics profile (docs/android-port.md "Performance"): the <see cref="QualityTiers.LowPreset">Low quality tier</see>,
 /// applied through the preset tables themselves, with the start-up-only keys the tier tables cannot carry. It applies to a fresh or reset
-/// config (<see cref="Applies"/>, the one the desktop starts at High) and is session-only: nothing here reads or writes
-/// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. Both entry points
-/// sit on paths only the Android host reaches (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a desktop run cannot change.
+/// config (<see cref="Applies"/>, the one the desktop starts at High) and is session-only as to graphics: nothing here reads or writes
+/// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. The one key it
+/// persists is the frame cap (<see cref="ApplyFrameLimit"/>), which is not graphics and must outlive the boot to be editable. Both entry
+/// points sit on paths only the Android host reaches (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a desktop run cannot change.
 /// </summary>
 static class MobileProfile
 {
@@ -27,6 +28,20 @@ static class MobileProfile
     /// made once with it and the tier is applied after (the desktop's <c>Program</c> reads the saved sizes the same way).
     /// </summary>
     const int MobileWaterGrid = 256;
+
+    /// <summary>
+    /// The frame limit a fresh phone config starts with: 30 fps. The Low tier's phone render reaches the panel's full rate in easy scenes, and every
+    /// frame past 30 is energy spent on pictures no one can use — the phone's own heat and battery cost (its title run at ~1.5 A and 42 °C skin,
+    /// Observed 2026-12-29, docs/android-port.md "Performance"). The cap rides the settings' Frame limit slider's own key
+    /// (<see cref="UserConfig.FpsLimit"/>), so the phone's future settings menu edits the boot's default and an explicit value always wins.
+    /// </summary>
+    const int MobileFrameFps = 30;
+
+    /// <summary>
+    /// The value <see cref="UserConfig.FpsLimit"/> holds on a config whose Frame limit no one moved: the default of a freshly built config
+    /// itself, so the phone's cap never rewrites a chosen value (and an explicit 150 reads as untouched).
+    /// </summary>
+    static readonly int DesktopFrameFps = new UserConfig().FpsLimit;
 
     /// <summary>
     /// Whether the profile applies to <paramref name="config"/>: no graphics saved at all — the fresh or reset config the desktop would
@@ -47,6 +62,21 @@ static class MobileProfile
         world.MeitouClouds = false;
         world.CloudShadows = false;
         Console.WriteLine($"android   settings: start-up keys — water waves {MobileWaveResolution}, water grid {MobileWaterGrid}, clouds faithful");
+    }
+
+    /// <summary>
+    /// The phone's frame cap on a fresh config: the Frame limit key set to <see cref="MobileFrameFps"/> and saved through the same
+    /// <see cref="UserConfig.Save"/> the settings slider uses, so a later menu shows and edits the boot's default and an explicit value
+    /// always wins (the key moves off the desktop default once either the boot or the player has touched it). It does not touch the saved
+    /// graphics (<see cref="Applies"/> stays true), so the tier and start-up keys keep applying.
+    /// </summary>
+    internal static void ApplyFrameLimit(UserConfig config)
+    {
+        if (config.FpsLimit != DesktopFrameFps) return;
+
+        config.FpsLimit = MobileFrameFps;
+        config.Save();
+        Console.WriteLine($"android   settings: frame limit {MobileFrameFps} saved for the phone");
     }
 
     /// <summary>

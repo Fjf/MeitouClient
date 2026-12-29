@@ -177,6 +177,23 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   work — and 256 is the Low tier's own water-grid row's value. The cloud switches are the look's, so no tier lowers them (`--low-end`'s
   Potato keeps them on too): the volumetric cloud raymarch is the heaviest work Low still pays on a phone, so the profile holds clouds and
   cloud shadows Faithful (the game's own cloud layer draws).
+- The APK runs **CoreCLR** (the SDK's default runtime for a non-AOT net11 android app): the package carries `libcoreclr.so` and `libclrjit.so`, the
+  process starts from the app's `meitou-android.runtimeconfig.json`, and the game's own runtimeconfig rides in the APK unused. The app project
+  therefore sets the game's measured runtime tuning itself (`src/Meitou.Droid`): the 16 MB gen0 budget, `NoAffinitize`, and `TieredCompilation`/
+  `TieredPGO` off, so no method runs quick-compiled or re-JITs mid-play on the phone (DECISIONS 11 and 19, the desktop's own choices). The
+  Android runtime ignores `System.GC.Server` — with the key set, the boot's `gc` line still reads `workstation` (**Observed** at the
+  `meitou-api36` emulator 2026-12-29) — so server GC is not the phone's tool; the gen0 budget and the single-pass JIT are what land there.
+  **Observed** at that emulator 2026-12-29 (3 boots each side): the start's collections fell from ~188/112/12 gen0/gen1/gen2 to ~160/106/12 and
+  the boot's CPU-s from ~107 to ~100, at unchanged wall.
+- A fresh or reset config boots with the settings' **Frame limit key at 30 fps** (`MobileProfile.ApplyFrameLimit`): the slider's own
+  `meitou.user.json` key, written once while the value is still the untouched desktop default, so an explicit choice always wins and the future
+  phone settings menu edits the boot's default like any other. `AndroidGameLoop` presents vsync-locked, and it waits the rest of each capped
+  game frame's span (counted from the frame's start, with 4 ms of slack so the swapchain's acquire rounds the present to a whole refresh): the
+  cap lands as a vsync multiple at any panel rate, never a busy spin, and a scene that cannot reach the cap is paced by its own work as before.
+  The cap is what stops a phone rendering frames past 30 that only cost heat and battery. **Observed** at the emulator 2026-12-29: the key
+  writes, loads and paces — at a 15 fps test cap the title's `alive:` beats ran 16–141 frames per 10 s against the uncapped ~220–250 (the
+  emulator's own GPU load made its frames too irregular for a tighter number; the cap was never crossed). The phone's heat and battery upside
+  of the 30 fps default waits for the S25's own battery and thermal-service readings.
 - The before-profile phone run (S25, Adreno 830, **Observed** 2026-12-29): the title scene ran 60–90 ms frames (11–16 fps) at ~1.5 A
   sustained (≈6.5 W); the battery climbed 27.4 → 42.6 °C in ~20 min and `thermalservice` reported SKIN 42 °C, thermal status MODERATE. What
   the profile leaves running: the game's own rendering at the surface's native size (cascades, ground, objects, characters, FXAA), the
