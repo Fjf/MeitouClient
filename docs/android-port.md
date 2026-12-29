@@ -74,22 +74,36 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   their 1080p size, and the phone's own widgets carry their own `UiControl.InterfaceScale` mark and pixel-sized text (`FontPixels`), so the cluster's
   finger sizes hold whatever the setting is. Desktop runs never set the flag; every path is then today's exactly. **Observed** (builds only,
   2026-12-29): the three build gates pass; the sizes and text pixels are constants to tune in the phone's first look round.
-- The corner cluster (`Ui/Mobile/MobileHud`, the faithful in-game HUD only, under the same `UiVisible` rule as the HUD) replaces the desktop's bottom
-  corners: a round **[Stats]** button and a round **[Actions]** button (120 px at 2400×1080) stack at the bottom-left corner and each toggles its own
-  popup, which renders anchored at the bottom-left and grows up from the buttons — never in the panels' desktop corners. With both open the actions
-  popup sits right of the stats popup (defined non-overlap). The stats popup shows the lead's name, state word and the medical rows (the very rows
-  and values the panel binds, in the game's own life-bar skins); the actions popup shows the clock, money, the floor arrows, the four speed steps
-  (the lit one as the HUD lights it) and tiles for inventory, map, squad, research, build, medic, rescue, help and options. Their captions are all
-  existing catalog keys and their actions the HUD's own, reused from the frame's bindings. The panels they replace — the information group
-  (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`) and every bottom-half panel past `RightHudPanels` — are hidden by the
-  bindings while the flag runs; the squad bar keeps its place unless the buttons sit in it, which they then clear. The title and menu screens are
-  untouched but ride the larger scale (the title's ~15 px buttons double with the window).
-- The bottom-right corner's third round button is the drag-mode switch. It reads and toggles `Ui/Mobile/MobileControls.Active` (`IMobileControls`) —
-  a seam the touch workstream assigns its own drag mode to at merge (MERGE-NOTES); unset, the mode reads as selection and the toggle is a no-op that
-  only takes its own click. The button draws a cross-arrow glyph panning, a marquee box selecting; state shows as a brighter disc fill and rim, and
-  the popups' open state likewise (fills and rims, never a side bar).
-- The popups' plates, buttons and bars are the game's own skins (`Kenshi_FloatingPanelSkin`, `Kenshi_Button1Skin`, `Kenshi_FloorArrow*Skin`,
-  `Kenshi_LifeBar*Skin`); the discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type), so the HUD adds no art assets.
+- The mobile HUD (`Ui/Mobile/MobileHud`, the faithful in-game HUD only, under the same `UiVisible` rule as the HUD; finger-sized controls, 120 px on
+  the 2400×1080 panel) is five elements:
+  - **Menu drawer** (top-left, a cogwheel disc): the hub for most one-tap actions — quicksave, quickload, build, floor up/down, help, server settings
+    (shown on a server), game settings and the game menu (whatever path the Escape binding opens: save, load, options, quit). Tapping the cog toggles
+    the drawer; another tap on a tile runs its action through the same bindings the desktop buttons use, and closes the drawer.
+  - **Time element** (top-right, its own compact plate): the clock and money the HUD binds, the pause toggle and the speed steps 0-3 (the lit one as
+    the HUD lights it), and to the right of the speed steps its own **drag-mode button** (crossed arrows panning, marquee box selecting; it reads and
+    toggles `Ui/Mobile/MobileControls.Active` (`IMobileControls`), the seam the touch workstream assigns its drag mode to; state shows as a brighter
+    fill and rim). Always visible; the clock and money move out of the old popup headers here.
+  - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
+    and values the panel binds, in the game's own life-bar skins). The actions popup holds the squad orders — medic, rescue, rest, block, hold,
+    passive, ranged (aim), sneak, taunt, the run/walk/crawl cycle, select all and attack move — each firing the same `InputAction` its desktop key or
+    numpad binding does (numpad orders per `InputBindings`: block KP0, hold KP1, passive KP2, aim KP3, sneak KP4, taunt KP5, cycle run KP6, medic
+    KP7/H, rescue KP8/J, rest L, ` = select all, X = attack move). Popups anchor at the bottom-left and grow up from the buttons; with both open the
+    actions popup sits right of the stats popup (defined non-overlap); open state shows as a brighter disc fill and rim (fills and rims, never a side
+    bar).
+  - **Roster** (bottom-middle): the squad's portraits in a row; tapping a portrait selects that character, as the squad bar's portraits do.
+  - **Hotkey row** (bottom-right): three **bindable slots** in a triangle anchored at the corner — two along the bottom edge, the third nestled above
+    them — with a smaller **set switch** to their upper-right. A slot taps as its bound action's press and draws that action's **text caption**
+    (icon art may replace the text later, so caption painting is one named step); a press on its corner badge opens a picker listing the
+    mobile-suitable actions; four
+    sets cycle through the switch. The slots and sets persist in the user's config; a slot with no binding shows a `+` and only opens the picker.
+  - The panels all this replaces — the information group (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`) and every bottom-half
+    panel past `RightHudPanels` — are hidden by the bindings while the flag runs; the squad bar keeps its place unless an element sits in it, which it
+    then clears. The title and menu screens are untouched but ride the larger scale (the title's ~15 px buttons double with the window).
+- Plates, buttons and bars are the game's own skins (`Kenshi_FloatingPanelSkin`, `Kenshi_Button1Skin`, `Kenshi_FloorArrow*Skin`,
+  `Kenshi_LifeBar*Skin`); discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type), so the HUD adds no art assets. New
+  captions go through `Loc.Tr` and every built-in catalog.
+- Two-finger gestures ride the injection path (the adapter injects the engine's own keys, so bindings and mods see them): pan (WASD), pinch = wheel
+  zoom, and twist about the pair's midpoint rotates the camera (`RotateLeft` / `RotateRight`, the Q / E actions).
 
 ## Content tiers (Verified on the S25)
 
