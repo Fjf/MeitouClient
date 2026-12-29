@@ -1,0 +1,216 @@
+using System.Numerics;
+
+namespace Meitou.Game.Host.Input;
+
+/// <summary>
+/// The multi-touch geometry of a touch screen, pure managed and on the engine's thread: it holds the fingers currently down (the first one
+/// tracked is the <see cref="PrimaryId"/> whose events move the game's pointer) and answers what the fingers did — how far the primary
+/// dragged, the mean movement of all fingers and their spread's change over the frame just ended, and which two-finger gesture the pair's
+/// motion has decided to. It applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in surface pixels, the same
+/// space it warps the pointer in) and steers the camera with its answers. Positions are kept since the fingers came down, so a decision and
+/// a drag distance survive a frame with no events.
+/// </summary>
+sealed class TouchGestureRecognizer
+{
+    /// <summary>
+    /// Pixels a two-finger pair's net movement (the centre's travel or the spread's change) must net before the gesture decides, engine
+    /// choice: 15 at the S25's ~420 dpi is about a millimetre of skin — past a resting finger's jitter, well under a deliberate stroke.
+    /// The bigger of the two nets decides, a tie to the pan, and the decision holds until every finger leaves.
+    /// </summary>
+    const float MultiDeadzonePx = 15f;
+
+    /// <summary>
+    /// The fingers down, in the order they came down; the first is the primary.
+    /// </summary>
+    readonly List<Finger> _fingers = new();
+
+    /// <summary>
+    /// The primary finger's id, -1 while none is down. It stays the primary while others join, and stays set past its own leaving until
+    /// the last finger does, so the finger left over from a finished multi-finger gesture never takes the pointer back.
+    /// </summary>
+    int _primaryId = -1;
+
+    /// <summary>
+    /// Where the primary was when the frame currently ending began (<see cref="TakePrimaryDelta"/>).
+    /// </summary>
+    Vector2 _lastPrimaryAt;
+
+    /// <summary>
+    /// Where the fingers' centre was when the frame currently ending began (<see cref="TakeMeanDelta"/>), and their spread
+    /// (<see cref="TakeSpreadDelta"/>); both re-based when the second finger joins.
+    /// </summary>
+    Vector2 _lastMeanAt;
+
+    /// <summary>
+    /// The spread at the last <see cref="TakeSpreadDelta"/>, see <see cref="_lastMeanAt"/>.
+    /// </summary>
+    float _lastSpread;
+
+    /// <summary>
+    /// The centre and spread the second finger found, the nets <see cref="Decide"/> measures against.
+    /// </summary>
+    Vector2 _multiStartMean;
+
+    /// <summary>
+    /// The spread the second finger found, see <see cref="_multiStartMean"/>.
+    /// </summary>
+    float _multiStartSpread;
+
+    /// <summary>
+    /// What the fingers currently down are, decided as one: <see cref="TouchGesture.None"/> while they are a single finger or a pair still
+    /// inside the dead zone, <see cref="TouchGesture.TwoFingerPan"/> or <see cref="TouchGesture.PinchZoom"/> once decided.
+    /// </summary>
+    public TouchGesture MultiGesture { get; private set; }
+
+    /// <summary>
+    /// The finger whose events move the game's pointer, -1 after the last finger left (<see cref="TouchInputAdapter"/>).
+    /// </summary>
+    public int PrimaryId => _primaryId;
+
+    /// <summary>
+    /// Whether at least two fingers are down.
+    /// </summary>
+    public bool InMulti => _fingers.Count >= 2;
+
+    /// <summary>
+    /// How far the primary finger has travelled since it came down; 0 once it left.
+    /// </summary>
+    public float PrimaryDragDistance => Primary() is { } finger ? Vector2.Distance(finger.At, finger.DownAt) : 0f;
+
+    /// <summary>
+    /// Where the primary finger is now, or the origin once it left.
+    /// </summary>
+    public Vector2 PrimaryPosition => Primary() is { } finger ? finger.At : default;
+
+    /// <summary>
+    /// A finger went down. When this makes two, their gesture begins here (its centre and spread re-based), and whatever single-finger
+    /// press was on foot must be released before the gesture feeds anything; <see cref="InMulti"/> tells the caller when that is.
+    /// </summary>
+    public void PointerDown(int id, float x, float y)
+    {
+        var at = new Vector2(x, y);
+        if (IndexOf(id) >= 0) return;
+        _fingers.Add(new Finger(id, at, at));
+
+        if (_fingers.Count == 1)
+        {
+            _primaryId = id;
+            _lastPrimaryAt = at;
+        }
+        else if (_fingers.Count == 2)
+        {
+            MultiGesture = TouchGesture.None;
+            _multiStartMean = _lastMeanAt = Mean();
+            _multiStartSpread = _lastSpread = Spread();
+        }
+    }
+
+    /// <summary>
+    /// A finger moved; an id this does not know (one whose down was never reported) is ignored. Past the dead zone, a pair decides its gesture.
+    /// </summary>
+    public void PointerMove(int id, float x, float y)
+    {
+        int i = IndexOf(id);
+        if (i < 0) return;
+        _fingers[i] = _fingers[i] with { At = new Vector2(x, y) };
+        if (InMulti && MultiGesture == TouchGesture.None) Decide();
+    }
+
+    /// <summary>
+    /// A finger left; the number still down. The gesture ends with the last finger: the one left over from a finished pair drives nothing.
+    /// </summary>
+    public int PointerUp(int id)
+    {
+        int i = IndexOf(id);
+        if (i >= 0) _fingers.RemoveAt(i);
+
+        if (_fingers.Count == 0)
+        {
+            _primaryId = -1;
+            MultiGesture = TouchGesture.None;
+        }
+
+        return _fingers.Count;
+    }
+
+    /// <summary>
+    /// The primary finger's movement since the last call; zero once it left. The adapter calls it every frame while its primary finger is
+    /// dragging, so the per-frame references stay fresh.
+    /// </summary>
+    public Vector2 TakePrimaryDelta()
+    {
+        if (Primary() is not { } finger) return default;
+        var delta = finger.At - _lastPrimaryAt;
+        _lastPrimaryAt = finger.At;
+        return delta;
+    }
+
+    /// <summary>
+    /// The fingers' centre movement since the last call; zero while a single finger is down.
+    /// </summary>
+    public Vector2 TakeMeanDelta()
+    {
+        if (!InMulti) return default;
+        var mean = Mean();
+        var delta = mean - _lastMeanAt;
+        _lastMeanAt = mean;
+        return delta;
+    }
+
+    /// <summary>
+    /// The change of the first two fingers' distance since the last call, positive as they spread; zero while a single finger is down.
+    /// </summary>
+    public float TakeSpreadDelta()
+    {
+        if (!InMulti) return 0f;
+        float spread = Spread();
+        float delta = spread - _lastSpread;
+        _lastSpread = spread;
+        return delta;
+    }
+
+    /// <summary>
+    /// Decides the pair's gesture once its net travel or net spread change clears the dead zone; a tie, and everything below, waits.
+    /// </summary>
+    void Decide()
+    {
+        float travel = Vector2.Distance(Mean(), _multiStartMean);
+        float spread = MathF.Abs(Spread() - _multiStartSpread);
+        if (travel < MultiDeadzonePx && spread < MultiDeadzonePx) return;
+        MultiGesture = spread > travel ? TouchGesture.PinchZoom : TouchGesture.TwoFingerPan;
+    }
+
+    /// <summary>
+    /// The primary finger's entry, or null once it left.
+    /// </summary>
+    Finger? Primary() => IndexOf(_primaryId) is var i && i >= 0 ? _fingers[i] : null;
+
+    /// <summary>
+    /// The centre of the fingers down.
+    /// </summary>
+    Vector2 Mean()
+    {
+        var sum = Vector2.Zero;
+        foreach (var finger in _fingers) sum += finger.At;
+        return sum / _fingers.Count;
+    }
+
+    /// <summary>
+    /// The distance between the first two fingers down (a third finger joins a decided gesture without changing it).
+    /// </summary>
+    float Spread() => _fingers.Count < 2 ? 0f : Vector2.Distance(_fingers[0].At, _fingers[1].At);
+
+    /// <summary>
+    /// The slot of the finger with this id, -1 for none.
+    /// </summary>
+    int IndexOf(int id)
+    {
+        for (int i = 0; i < _fingers.Count; i++) if (_fingers[i].Id == id) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// One finger: its id, where it is now and where it came down.
+    /// </summary>
+    record struct Finger(int Id, Vector2 At, Vector2 DownAt);
+}

@@ -31,36 +31,34 @@ public sealed partial class MainActivity
 }
 
 /// <summary>
-/// MotionEvents → the engine's pointer reports (<see cref="TouchInputAdapter"/>, UI thread): a single finger is one mouse pointer whose
-/// touch is the left button, in the window's (the content view's) pixels. Only the first finger down drives the pointer; the rest wait
-/// for the gesture recognizer noted in <see cref="Handle"/>. Mono.Android types end here — the engine sees finger ids, view pixels and
-/// nothing else.
+/// MotionEvents → the engine's pointer reports (<see cref="TouchInputAdapter"/>, UI thread): every finger reports its own down, move and up
+/// in the window's (the content view's) pixels, and Mono.Android types end here — the engine sees finger ids, view pixels and nothing else.
+/// The adapter's engine-side recognizer decides which finger owns the pointer (the first one down) and reads the two-finger pan and pinch
+/// out of the reports; a cancel releases all fingers, so no button stays held when the system takes the gesture.
 /// </summary>
 sealed class TouchRouter(Activity owner)
 {
     /// <summary>
-    /// A finger went down at the view's pixels; the adapter keeps only the first one's.
+    /// A finger went down at the view's pixels.
     /// </summary>
     public void OnPointerDown(int pointerId, float x, float y) => TouchInputAdapter.PointerDown(pointerId, x, y);
 
     /// <summary>
-    /// A finger moved; the adapter warps the pointer when its owner moved.
+    /// A finger moved at the view's pixels.
     /// </summary>
     public void OnPointerMove(int pointerId, float x, float y) => TouchInputAdapter.PointerMove(pointerId, x, y);
 
     /// <summary>
-    /// A finger left (or a cancel reached it); the adapter releases the pointer when its owner left.
+    /// A finger left (or a cancel reached it) at the view's pixels.
     /// </summary>
     public void OnPointerUp(int pointerId, float x, float y) => TouchInputAdapter.PointerUp(pointerId, x, y);
 
     /// <summary>
     /// One MotionEvent: the sizes the reports scale by go first, then the phase — a down or pointer-down reports the finger that pressed;
-    /// a move reports every finger there is, the non-primary ones dropped by the adapter; an up or pointer-up releases the finger that
-    /// left; a cancel releases them all, so no button stays held when the system takes the gesture.
-    /// TODO (touch, once gestures exist): when two fingers are down, recognize here and report
-    /// <see cref="TouchInputAdapter.Gesture"/> instead — two fingers moving together as TwoFingerPan (the camera's pan), their spread
-    /// growing or shrinking as PinchZoom (the zoom), and a still primary past a hold as LongPress (the right button). None is recognized
-    /// now; the extra fingers simply drive nothing.
+    /// a move reports every finger there is; an up or pointer-up releases the finger that left; a cancel releases them all. The adapter's
+    /// recognizer reads the pair's motion out of these; nothing is recognized or dropped here.
+    /// TODO (touch, later): a still finger past a hold is the recognizer's LongPress, the right button (Command) the mouse's other click;
+    /// none of that is recognized yet.
     /// </summary>
     internal void Handle(MotionEvent e, Vector2? surfaceSize)
     {
