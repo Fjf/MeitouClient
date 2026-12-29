@@ -120,7 +120,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         _context = new GpuContext(_device);
         _presenter = new VulkanPresenter(_context, vsync: true);
 
-        // Audio starts on a worker as the device and world load (the desktop's OpenDisplay step); with no Wwise banks staged it logs its own reason.
+        // Audio starts on a worker as the device and world load (the desktop's OpenDisplay step); it logs its own reason when it cannot start.
         host.Sound.BeginAudio();
     }
 

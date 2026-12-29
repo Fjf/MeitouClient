@@ -96,18 +96,25 @@ public sealed class WwiseCodebookLibrary
     }
 
     /// <summary>
-    /// The library cached in <paramref name="file"/> when it was made from an exe of <paramref name="exeLength"/> bytes and write time
-    /// <paramref name="stamp"/>; null when missing, stale or unreadable.
+    /// The library staged as <c>codebooks.bin</c> beside the sound banks, for an install that has no exe to read it from (the Android content
+    /// tier, docs/android-port.md): the file is taken whatever exe made it, every codebook still parsed and checked to fill its span; null when
+    /// it is missing, broken or of another layout version.
     /// </summary>
-    static WwiseCodebookLibrary? TryReadCache(string file, long exeLength, long stamp)
+    public static WwiseCodebookLibrary? FromStagedFile(string file) => TryReadCache(file, null, null);
+
+    /// <summary>
+    /// The library cached in <paramref name="file"/> when it was made from an exe of <paramref name="exeLength"/> bytes and write time
+    /// <paramref name="stamp"/> (a staged file asks neither, its exe unknown); null when missing, stale or unreadable.
+    /// </summary>
+    static WwiseCodebookLibrary? TryReadCache(string file, long? exeLength, long? stamp)
     {
         try
         {
             if (!File.Exists(file)) return null;
             using var r = new BinaryReader(File.OpenRead(file));
-            if (!r.ReadBytes(4).AsSpan().SequenceEqual(CacheMagic) || r.ReadInt32() != CacheVersion || r.ReadInt64() != exeLength
-                    || r.ReadInt64() != stamp)
-                return null;
+            if (!r.ReadBytes(4).AsSpan().SequenceEqual(CacheMagic) || r.ReadInt32() != CacheVersion) return null;
+            long cachedLength = r.ReadInt64(), cachedStamp = r.ReadInt64();
+            if (exeLength is not null && cachedLength != exeLength.Value || stamp is not null && cachedStamp != stamp.Value) return null;
             var books = new byte[r.ReadInt32()][];
             for (int i = 0; i < books.Length; i++)
             {

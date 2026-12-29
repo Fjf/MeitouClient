@@ -393,7 +393,7 @@ The library is part of the game's Wwise decoder in `kenshi_x64.exe`: a table of 
 codebooks and the end) into one block of packed codebooks in `.rdata` (about 72 KB). `WwiseCodebookLibrary.FromExecutable` finds it in any non-code section by
 that shape (a run of 200+ increasing pointers at most 8000 bytes apart) and accepts it only if every entry parses to exactly its span.
 So it is read from the user's install, never shipped, and no exe build's offsets are hardcoded. **Verified** on the Steam exe
-(36,718,592 bytes): one such table, 598 codebooks (**Observed**; every ambience WEM decodes against it). A GOG install has no `kenshi_x64.exe` (**Observed** in a GOG user's log); its exe is taken to be `kenshi_GOG_x64.exe`, so `GameInstall.Executable` takes the first of the two names that exists. A failure logs why: the exe missing, or its size, sections and longest pointer run.
+(36,718,592 bytes): one such table, 598 codebooks (**Observed**; every ambience WEM decodes against it). A GOG install has no `kenshi_x64.exe` (**Observed** in a GOG user's log); its exe is taken to be `kenshi_GOG_x64.exe`, so `GameInstall.Executable` takes the first of the two names that exists. A failure logs why: the exe missing, or its size, sections and longest pointer run. An install with no exe at all (the Android content tier, [android-port](../android-port.md)) stages the `codebooks.bin` a desktop run leaves in its audio load cache, beside the banks; `FromStagedFile` reads it whatever exe made it, every codebook parsed again.
 
 ### Audio packets
 

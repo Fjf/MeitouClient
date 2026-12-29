@@ -184,13 +184,15 @@ public sealed class AudioSystem : IDisposable
     public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, string? device, string? voiceDevice, out string? error)
     {
         var exe = install.Executable;
-        var library = WwiseCodebookLibrary.Load(exe);
+        var bankDirectory = Path.Combine(install.DataDirectory, "audio");
+        // An install with no exe to read the library from (the phone stages banks and the desktop cache's codebooks.bin, docs/android-port.md).
+        var library = WwiseCodebookLibrary.Load(exe) ?? WwiseCodebookLibrary.FromStagedFile(Path.Combine(bankDirectory, "codebooks.bin"));
         if (library is null)
         {
-            error = $"no Wwise codebook library in {exe} ({WwiseCodebookLibrary.Diagnose(exe)})";
+            error = $"no Wwise codebook library in {exe} ({WwiseCodebookLibrary.Diagnose(exe)}) or staged codebooks.bin beside the banks";
             return null;
         }
-        var player = new WwisePlayer(library, Path.Combine(install.DataDirectory, "audio"), SampleRate, ReKenshiFile.ModSoundBanks(install));
+        var player = new WwisePlayer(library, bankDirectory, SampleRate, ReKenshiFile.ModSoundBanks(install));
         var voice = new VoiceMixer(SampleRate);
         var voiceRoute = new VoiceOutputRoute(voice, SampleRate);
         var music = new MusicDirector(player, settings.MusicFrequency, settings.Music);

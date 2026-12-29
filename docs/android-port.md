@@ -115,6 +115,9 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - Tier C (full content): the base install minus every `audio` and `editor` folder and minus the files the pack replaces (those ride in the
   mod), plus the `MeitouMobilePack` mod. One full bake run against a base install projected a ~5.2 GB phone install, ~56% below the full
   install. Everything the pack leaves in the base must actually be staged there — that is its only copy on the phone.
+- Sound stages `data/audio` over Tier C, which skips it (**Verified** on the S25, 2026-12-29): the 24 `.bnk` (387 MB) plus the desktop's cached `codebooks.bin` (73 KB) as `data/audio/codebooks.bin` — the Wwise codebook library lives in the exe the tier does not carry, and
+  `WwiseCodebookLibrary.FromStagedFile` now reads that staged file when the exe is missing ([wwise-bnk](formats/wwise-bnk.md#codebook-library)). Before it the start logged `audio     off: no Wwise codebook library in …/kenshi_x64.exe (the exe is missing)` and the phone was
+  silent; after, it logs `audio     OpenSL, ambience and music from the Wwise banks` and `dumpsys media.audio_flinger` holds the app's 48 kHz stereo track Active with 0 underruns from the title through the ticking world.
 - The phone's `KENSHI_PATH` is the app's **internal** files dir (`/data/data/com.meitou.android/files`, seen as `files/` through `run-as`) —
   **Observed** (S25, 2026-12-29): the app never reads the external `/sdcard/Android/data/...` tree for game content. `adb push` cannot write
   internal files; stage under the app's external dir and copy with `run-as sh` (a pushed script beats nested quoting, which mangles
@@ -142,7 +145,9 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - Only two natives are staged in the repo, NDK r28-built arm64: `libshaderc_shared.so` and `libopenal.so`, under
   `src/Meitou.Droid/native/arm64-v8a/` — the SDK packages that ABI-named-folder convention (`AndroidNativeLibrary`; the older
   `EmbeddedNativeLibrary` action is refused in an app project). The APK workflow checks the built APK actually contains
-  `libshaderc_shared.so`, since a broken native stage shows no build error.
+  `libshaderc_shared.so`, since a broken native stage shows no build error. `libopenal.so` is OpenAL Soft 1.23.1 rebuilt with the OpenSL ES
+  backend (**Verified** on the S25, 2026-12-29: logcat `Supported backends: opensl, null, wave`, `Created device … "OpenSL"`); the copy it
+  replaced shipped no output backend at all (Observed, its strings).
 - FreeType ships in FreeTypeSharp's own AAR (`libfreetype.so`), `e_sqlite3` in SQLitePCLRaw's android runtime assets, and `libvulkan.so` is an
   AOSP public library — nothing to carry.
 - 16 KB page size: every `.so` in the APK is compliant (`p_align ≥ 0x4000`, `p_offset ≡ p_vaddr (mod 16384)` on every LOAD — measured per
