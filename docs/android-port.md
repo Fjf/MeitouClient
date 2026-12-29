@@ -111,6 +111,38 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   `pre Identity`, and acquire and present report `Suboptimal` for the whole run (that permanent hint must not recreate the swapchain). Making
   the presenter honour `currentTransform` is not implemented.
 
+## Performance
+
+- A fresh or reset `meitou.user.json` (a phone install's usual state: no graphics saved) boots with the phone profile (`Host/MobileProfile.cs`):
+  the **Low quality tier** through the preset tables themselves — an off-screen `SettingsMenu` applied with
+  `QualityTiers.ShowcaseTier`, the settings showcase's own route, between the interface's painter and the shaders' precompile as the desktop
+  applies its saved settings there — with the start-up-only keys the tier tables cannot carry: `--water-waves 128`, `--water-grid 256` and
+  the session-only `--faithful clouds,cloudshadows`. Session-only means: the profile neither reads nor writes `meitou.user.json`'s graphics,
+  the settings menu (when its keys are wired) still changes and saves everything it always could, and a config with saved graphics boots the
+  plain defaults as before, skipping the profile. Both call sites sit on paths only the APK host reaches (`AndroidEngine.Run`,
+  `AndroidGameLoop.BootWorld`), so desktop runs cannot change. **Verified** on the `meitou-api36` emulator 2026-12-29: the start's log shows
+  the start-up-keys line, the standard `settings  preset Low …` start line and `android   settings: tier Low applied for the phone`; the
+  title scene runs with the game's own flat water, and the clean shutdown's cost lines show `0 motion passes` and no `water wind waves`
+  steps (at the desktop defaults the same scene stepped the FFT and drew a motion pass every frame).
+- Low is the tier for a GTX 1050 Ti class GPU (`QualityTiers`), the S25's Adreno 830's class. Its Low cut takes off Meitou's water whole (the
+  CPU FFT wind-wave maps and the GPU water passes — the phone measured 31.8 ms of pooled CPU per step at the default 256² cascades, 3684
+  steps in 6 min at desktop defaults), the Meitou shadows (the game's own cascades draw, with the simple filter), ambient occlusion, light
+  shafts, ground relief and every traced effect, and shortens the distances to 0.45–0.5×; the `LowTierSliders` rows set the game's FXAA at
+  native scale, which ends the temporal upscaler's per-frame object-motion passes (4026 in the same 6 min). Nothing tiers offer below Low was
+  taken: Potato drops shadows wholly and shortens the game's simulation-visible NPC View Range (`LowTierSliders`, Potato only).
+- The start-up keys, because the tier lands after the world has loaded and the water is made once with its sizes (the desktop's `Program`
+  reads the saved ones before the start the same way): 128² wave maps stand ready for a player who turns Meitou's water on — no tier lowers
+  the wave resolution because on desktop its cost stays within the noise (`QualityTiers.OutsideTiers`), while on a phone it is core-eating
+  work — and 256 is the Low tier's own water-grid row's value. The cloud switches are the look's, so no tier lowers them (`--low-end`'s
+  Potato keeps them on too): the volumetric cloud raymarch is the heaviest work Low still pays on a phone, so the profile holds clouds and
+  cloud shadows Faithful (the game's own cloud layer draws).
+- The before-profile phone run (S25, Adreno 830, **Observed** 2026-12-29): the title scene ran 60–90 ms frames (11–16 fps) at ~1.5 A
+  sustained (≈6.5 W); the battery climbed 27.4 → 42.6 °C in ~20 min and `thermalservice` reported SKIN 42 °C, thermal status MODERATE. What
+  the profile leaves running: the game's own rendering at the surface's native size (cascades, ground, objects, characters, FXAA), the
+  interface's desktop-scale draw over it, and the first-run disk-cache bakes (the object LODs took 51.2 s of worker time, one-off — later
+  boots read the cache). The cost lines to read for A/B runs: the `android   alive:` beats every 10 s give fps, and a clean shutdown's
+  dispose prints the water's (`WaterRenderer.Dispose`) and the characters' (`CharacterRenderer`) costs.
+
 ## Code mods
 
 Code mods and Harmony are unsupported on Android: patching methods needs a JIT, and Android gives no app process one (an app process cannot

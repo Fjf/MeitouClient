@@ -42,6 +42,11 @@ public static class AndroidEngine
             NoPrecompile = true,                      // JIT warm-up is heavy under emulation and waits for code mods (M2b decides it)
         };
         var world = new Rendering.Frame.WorldOptions { Width = (int)size.X, Height = (int)size.Y, SizeGiven = true };
+
+        // A phone's graphics, part 1 of 2 (docs/android-port.md "Performance"): the start-up keys, on a fresh config before the world
+        // loads (the water is made once with its sizes and the clouds fold into the shaders' variants). The tier itself follows after the
+        // boot, where the settings reach the renderers (AndroidGameLoop.BootWorld); a saved config keeps the desktop's plain default boot.
+        if (MobileProfile.Applies(config)) MobileProfile.ApplyStartupKeys(world);
         Console.WriteLine($"android   window {world.Width}x{world.Height}, data folder {DataFolder.Root}");
 
         // The world's files as the desktop's RunGame gives them to the host: the data phase for the game database, and the scene the loop

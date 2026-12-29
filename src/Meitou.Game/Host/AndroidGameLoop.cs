@@ -156,6 +156,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             host.BootHost.Boot(_context, interactive: true);
             host.Sound.AttachAudio();
             CreateInterfacePainter();
+            ApplyMobileProfile();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
             PrecompileActiveShaders();
         }
@@ -199,6 +200,24 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             var (atlas, sampled) = portraits.PortraitAtlas;
             host.Player.SetUiTexture(PortraitBar.PortraitTexture, atlas, sampled);
         }
+    }
+
+    /// <summary>
+    /// A phone's graphics, part 2 of 2 (docs/android-port.md "Performance"): the Low tier through the preset tables
+    /// (<see cref="MobileProfile.ApplyTier"/>), between the interface's painter and the shaders' precompile as the desktop applies its saved
+    /// settings there, so the tier's shaders are the ones precompiled. Only this loop and a fresh config reach it: a desktop run and a config
+    /// with saved graphics never do. Without the overlay the settings menu cannot be made, which is said in the log.
+    /// </summary>
+    void ApplyMobileProfile()
+    {
+        if (!MobileProfile.Applies(host.Config)) return;
+        if (_overlay is not { } overlay)
+        {
+            Console.WriteLine("android   settings: the mobile tier is not applied: no overlay to build the settings menu with");
+            return;
+        }
+
+        MobileProfile.ApplyTier(host, overlay);
     }
 
     /// <summary>
