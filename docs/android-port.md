@@ -1,4 +1,4 @@
-# Android
+﻿# Android
 
 The port is an APK host: a .NET-for-Android app hands the engine's Vulkan layer a window surface and the engine boots the world on it: the scene
 read behind the loading screen, `GameBoot`, then session ticks and world frames presented until the surface goes (`AndroidGameLoop`). Each frame
@@ -24,7 +24,7 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   and uploads the debug-signed APK. `MeitouMetal` is off because the Android path is Vulkan-only (the flag matters on macOS builds, where it
   defaults on). Building by hand needs a dotnet SDK with the `android` workload installed (`global.json` pins SDK 11).
 - The APK must stand alone: `EmbedAssembliesIntoApk` (a Debug fast-deploy APK carries no managed assemblies otherwise) and
-  `AndroidLinkMode=None` — nothing is trimmed from the shipped assemblies.
+  `AndroidLinkMode=None` â€” nothing is trimmed from the shipped assemblies.
 
 ## The surface seam
 
@@ -33,7 +33,7 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   pointer; `IAndroidSurfaceHost` (`Rendering/Display/AndroidSurface.cs`) is what the host app implements. `MainActivity` takes the pointer with
   the NDK's `ANativeWindow_fromSurface` (Mono.Android binds no `ANativeWindow`).
 - `VulkanDevice.RequireLoader` names `libvulkan.so` on Android (its linker namespace's soname; desktop keeps `libvulkan.so.1` et al.).
-- `GameHost.Run` takes the `AndroidGameLoop` when `RunExternalSurface` was handed a surface (`GameHost.Android.cs`) — runtime dispatch, since
+- `GameHost.Run` takes the `AndroidGameLoop` when `RunExternalSurface` was handed a surface (`GameHost.Android.cs`) â€” runtime dispatch, since
   the loop is pure Vulkan and managed and compiles unused on desktop.
 
 ## Meitou.Game's Android gates (one line each; `Meitou.Game.csproj`)
@@ -60,7 +60,7 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   `Assets/Kenshmas`, `locale/`) must sit under the files dir with the names the code asks for (`Assets/Christmas`, capital: the Linux filesystem is
   case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).
 - The text painter (`DebugOverlay`) tries desktop system-font paths, then the game's Exo2; those paths do not exist on Android, so
-  `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement — without a font it logs and draws nothing.
+  `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement â€” without a font it logs and draws nothing.
 - The interface draws at desktop scale (a phone round reviews that); the game's cursor sprite is not drawn and there is no pointer position until
   the first touch, and the keyboard's tools (settings panel, hotkey overview, debug panels) are not wired. A later scene load re-shows the
   loading screen over the UI (`ReleaseWhenGone` frees only its pictures; the next showing loads them again).
@@ -84,62 +84,63 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 ## Natives
 
 - Only two natives are staged in the repo, NDK r28-built arm64: `libshaderc_shared.so` and `libopenal.so`, under
-  `src/Meitou.Droid/native/arm64-v8a/` — the SDK packages that ABI-named-folder convention (`AndroidNativeLibrary`; the older
+  `src/Meitou.Droid/native/arm64-v8a/` â€” the SDK packages that ABI-named-folder convention (`AndroidNativeLibrary`; the older
   `EmbeddedNativeLibrary` action is refused in an app project). The APK workflow checks the built APK actually contains
   `libshaderc_shared.so`, since a broken native stage shows no build error.
 - FreeType ships in FreeTypeSharp's own AAR (`libfreetype.so`), `e_sqlite3` in SQLitePCLRaw's android runtime assets, and `libvulkan.so` is an
-  AOSP public library — nothing to carry.
-- 16 KB page size: the staged shaderc and OpenAL pass (NDK r28 aligns by default). `e_sqlite3` and one .NET runtime-pack library do not
-  align: Android shows its warning dialog and loads them only because the build is debuggable — a release install needs aligned builds of
-  both. Silk's `Silk.NET.Windowing.Sdl` SDL2 libraries are unaligned too but never run (the host takes no SDL windowing path; their build
-  warning XA0141 is suppressed).
+  AOSP public library â€” nothing to carry.
+- 16 KB page size: every `.so` in the APK is compliant (`p_align â‰¥ 0x4000`, `p_offset â‰¡ p_vaddr (mod 16384)` on every LOAD â€” measured per
+  library against the installed `base.apk`, 2026-12-29) except XA's own `libmain.so` (0x1000, upstream tooling). The S25's install dialog
+  still lists three libs as 'Unknown error': `extractNativeLibs=true` ships them DEFLATE-packed and the checker cannot parse compressed zip
+  entries, so it flags parse failure, not misalignment; debuggable installs only, dismissible. Silk's SDL2 libraries are dropped from the
+  package outright (`DropUnusedSdlNative` item target; the host takes no SDL path).
 
 ## Device and emulator
 
 - The device gate (Vulkan 1.3 with dynamic rendering and Synchronization2 core; `VulkanDevice` picks no device without them) passes on the
   S25's Adreno 830.
-- The `meitou-api36` emulator AVD (x86_64, gfxstream) is capped at Vulkan 1.3 — exactly at the gate — and serves as the test bed. A native
+- The `meitou-api36` emulator AVD (x86_64, gfxstream) is capped at Vulkan 1.3 â€” exactly at the gate â€” and serves as the test bed. A native
   x86_64 APK comes from `-p:MeitouAndroidAbis=android-x64`: it stages the x86_64 shaderc and OpenAL rebuilds (FreeType and `e_sqlite3` arrive
   from their packages' own x86_64 assets), and the APK's `lib/x86_64` is the check that they rode. (The arm64 APK also installs there, through
   Android's ARM translation.)
 - The emulator's gfxstream ICD (`vulkan.ranchu.so`) answers `vkSetDebugUtilsObjectNameEXT` with a version-skewed guest blob call that segfaults,
-  and it fakes the Vulkan driver strings with the host driver's identity (`'NVIDIA 610.88'` under `vulkan.ranchu.so`, measured 2026-12-28) —
+  and it fakes the Vulkan driver strings with the host driver's identity (`'NVIDIA 610.88'` under `vulkan.ranchu.so`, measured 2026-12-28) â€”
   so `VulkanDevice` detects the emulator from the Android property `ro.hardware.vulkan` (= `ranchu`) and skips all debug-utils naming there
   (`IsRanchu`; naming is otherwise validation-only and costs nothing to skip).
 - Pre-rotation is not honoured yet: the presenter always creates its swapchain `PreTransform: Identity` (its final blit cannot rotate), so on
-  a rotated Android surface (which reports e.g. `ROTATE_90`) the compositor rotates the presented images instead — the swapchain log line says
+  a rotated Android surface (which reports e.g. `ROTATE_90`) the compositor rotates the presented images instead â€” the swapchain log line says
   `pre Identity`, and acquire and present report `Suboptimal` for the whole run (that permanent hint must not recreate the swapchain). Making
   the presenter honour `currentTransform` is not implemented.
 
 ## Performance
 
 - A fresh or reset `meitou.user.json` (a phone install's usual state: no graphics saved) boots with the phone profile (`Host/MobileProfile.cs`):
-  the **Low quality tier** through the preset tables themselves — an off-screen `SettingsMenu` applied with
+  the **Low quality tier** through the preset tables themselves â€” an off-screen `SettingsMenu` applied with
   `QualityTiers.ShowcaseTier`, the settings showcase's own route, between the interface's painter and the shaders' precompile as the desktop
-  applies its saved settings there — with the start-up-only keys the tier tables cannot carry: `--water-waves 128`, `--water-grid 256` and
+  applies its saved settings there â€” with the start-up-only keys the tier tables cannot carry: `--water-waves 128`, `--water-grid 256` and
   the session-only `--faithful clouds,cloudshadows`. Session-only means: the profile neither reads nor writes `meitou.user.json`'s graphics,
   the settings menu (when its keys are wired) still changes and saves everything it always could, and a config with saved graphics boots the
   plain defaults as before, skipping the profile. Both call sites sit on paths only the APK host reaches (`AndroidEngine.Run`,
   `AndroidGameLoop.BootWorld`), so desktop runs cannot change. **Verified** on the `meitou-api36` emulator 2026-12-29: the start's log shows
-  the start-up-keys line, the standard `settings  preset Low …` start line and `android   settings: tier Low applied for the phone`; the
+  the start-up-keys line, the standard `settings  preset Low â€¦` start line and `android   settings: tier Low applied for the phone`; the
   title scene runs with the game's own flat water, and the clean shutdown's cost lines show `0 motion passes` and no `water wind waves`
   steps (at the desktop defaults the same scene stepped the FFT and drew a motion pass every frame).
 - Low is the tier for a GTX 1050 Ti class GPU (`QualityTiers`), the S25's Adreno 830's class. Its Low cut takes off Meitou's water whole (the
-  CPU FFT wind-wave maps and the GPU water passes — the phone measured 31.8 ms of pooled CPU per step at the default 256² cascades, 3684
+  CPU FFT wind-wave maps and the GPU water passes â€” the phone measured 31.8 ms of pooled CPU per step at the default 256Â² cascades, 3684
   steps in 6 min at desktop defaults), the Meitou shadows (the game's own cascades draw, with the simple filter), ambient occlusion, light
-  shafts, ground relief and every traced effect, and shortens the distances to 0.45–0.5×; the `LowTierSliders` rows set the game's FXAA at
+  shafts, ground relief and every traced effect, and shortens the distances to 0.45â€“0.5Ã—; the `LowTierSliders` rows set the game's FXAA at
   native scale, which ends the temporal upscaler's per-frame object-motion passes (4026 in the same 6 min). Nothing tiers offer below Low was
   taken: Potato drops shadows wholly and shortens the game's simulation-visible NPC View Range (`LowTierSliders`, Potato only).
 - The start-up keys, because the tier lands after the world has loaded and the water is made once with its sizes (the desktop's `Program`
-  reads the saved ones before the start the same way): 128² wave maps stand ready for a player who turns Meitou's water on — no tier lowers
+  reads the saved ones before the start the same way): 128Â² wave maps stand ready for a player who turns Meitou's water on â€” no tier lowers
   the wave resolution because on desktop its cost stays within the noise (`QualityTiers.OutsideTiers`), while on a phone it is core-eating
-  work — and 256 is the Low tier's own water-grid row's value. The cloud switches are the look's, so no tier lowers them (`--low-end`'s
+  work â€” and 256 is the Low tier's own water-grid row's value. The cloud switches are the look's, so no tier lowers them (`--low-end`'s
   Potato keeps them on too): the volumetric cloud raymarch is the heaviest work Low still pays on a phone, so the profile holds clouds and
   cloud shadows Faithful (the game's own cloud layer draws).
-- The before-profile phone run (S25, Adreno 830, **Observed** 2026-12-29): the title scene ran 60–90 ms frames (11–16 fps) at ~1.5 A
-  sustained (≈6.5 W); the battery climbed 27.4 → 42.6 °C in ~20 min and `thermalservice` reported SKIN 42 °C, thermal status MODERATE. What
+- The before-profile phone run (S25, Adreno 830, **Observed** 2026-12-29): the title scene ran 60â€“90 ms frames (11â€“16 fps) at ~1.5 A
+  sustained (â‰ˆ6.5 W); the battery climbed 27.4 â†’ 42.6 Â°C in ~20 min and `thermalservice` reported SKIN 42 Â°C, thermal status MODERATE. What
   the profile leaves running: the game's own rendering at the surface's native size (cascades, ground, objects, characters, FXAA), the
-  interface's desktop-scale draw over it, and the first-run disk-cache bakes (the object LODs took 51.2 s of worker time, one-off — later
+  interface's desktop-scale draw over it, and the first-run disk-cache bakes (the object LODs took 51.2 s of worker time, one-off â€” later
   boots read the cache). The cost lines to read for A/B runs: the `android   alive:` beats every 10 s give fps, and a clean shutdown's
   dispose prints the water's (`WaterRenderer.Dispose`) and the characters' (`CharacterRenderer`) costs.
 
