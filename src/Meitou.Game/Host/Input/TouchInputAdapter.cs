@@ -181,6 +181,24 @@ public sealed class TouchInputAdapter
     /// </summary>
     public static void ToggleMode() => SetMode(CurrentMode == TouchDragMode.CameraDrag ? TouchDragMode.SelectionDrag : TouchDragMode.CameraDrag);
 
+    /// <summary>
+    /// The mode the interface's drag-mode disc shows and toggles (docs/android-port.md 'Mobile HUD'): the button and this adapter
+    /// share one state, so the disc's glyph always matches what a one-finger world drag does.
+    /// </summary>
+    public sealed class DragModeControls : Ui.Mobile.IMobileControls
+    {
+        /// <summary>The one instance; the interface assigns it to MobileControls.Active on the Android boot.</summary>
+        public static readonly DragModeControls Instance = new();
+
+        public bool DragPansCamera => CurrentMode == TouchDragMode.CameraDrag;
+
+        public bool ToggleDragMode()
+        {
+            ToggleMode();
+            return DragPansCamera;
+        }
+    }
+
     #endregion
 
     #region The engine thread's frame
