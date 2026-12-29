@@ -2094,9 +2094,9 @@ sealed partial class PlayerInterface
         if (MobileUi)
         {
             Console.WriteLine($"ui-probe uimouse @ {p} ui={UiVisible} native={NativeMeitouHud} n={controls.Count}");   // M5d-probe
-            foreach (var c in controls)
-                if (c.Action.Contains("mei", StringComparison.Ordinal))
-                    Console.WriteLine($"ui-probe hudctl {c.Name} act={c.Action} {c.Bounds}");   // M5d-probe
+            foreach (var mc in controls)
+                if (mc.Action.Contains("mei", StringComparison.Ordinal))
+                    Console.WriteLine($"ui-probe hudctl {mc.Name} act={mc.Action} {mc.Bounds}");   // M5d-probe
         }
         if (!NativeMeitouHud && Chat.ChannelsPopupOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } chatPopup
             && Multiplayer.FaithfulChatPanel.IsPopupInteractive(chatPopup.Name))
