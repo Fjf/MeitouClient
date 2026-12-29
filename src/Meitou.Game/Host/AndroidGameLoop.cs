@@ -260,7 +260,6 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     /// </summary>
     void OnScreenAction(MyGuiEvent e)
     {
-        Console.WriteLine($"android   screen action: {e}");   // M5d-probe
         var rest = host.Input.TakeScreenAction(e);
         if (rest == HostInput.ScreenActionRest.Options)
             Console.WriteLine("android   options: the phone has no settings menu to open yet");
