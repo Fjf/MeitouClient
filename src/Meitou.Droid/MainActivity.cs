@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Android.App;
 using Android.Content.PM;
 using Android.Graphics;
@@ -27,6 +28,11 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     const string LogTag = "Meitou";
 
     /// <summary>
+    /// The Java <c>WindowInsets.Type</c> bit for the navigation bars, as the insets controller's hide and show take the raw mask.
+    /// </summary>
+    const int NavigationBarsType = 2;
+
+    /// <summary>
     /// The engine thread over the surface; null between surfaceDestroyed and the next surfaceCreated.
     /// </summary>
     AndroidRenderLoop? _loop;
@@ -43,6 +49,65 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
         var view = new SurfaceView(this);
         view.Holder!.AddCallback(this);
         SetContentView(view);
+    }
+
+    /// <summary>
+    /// The bars stay hidden while the game owns the screen. The first focus arrives with the content attached — before it the window has no
+    /// decor view, and its insets controller (the crash this placement avoids) does not exist yet.
+    /// </summary>
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) GoImmersive();
+    }
+
+    /// <summary>
+    /// Hides the navigation bar and draws under it, so nothing of the game's corner controls sits under the system's buttons (the corner
+    /// hotkey discs reach the screen's edge). A swipe still shows the bars for a moment (the sticky behaviour), and the game takes their
+    /// whole strip meanwhile. API 30 uses the insets controller; before it, the decor's sticky-immersive visibility flags.
+    /// </summary>
+    void GoImmersive()
+    {
+        if (Window is not { } window) return;
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            GoImmersive30(window);
+            return;
+        }
+
+        GoImmersiveLegacy(window);
+    }
+
+    /// <summary>
+    /// Before API 30: the decor's sticky-immersive visibility flags (the insets controller does not exist yet).
+    /// </summary>
+    void GoImmersiveLegacy(Window window)
+    {
+#pragma warning disable CA1422   // obsoleted at 30, where GoImmersive takes the controller path instead; the guard there is deliberate
+        window.DecorView.SystemUiFlags = SystemUiFlags.Fullscreen | SystemUiFlags.HideNavigation | SystemUiFlags.ImmersiveSticky;
+#pragma warning restore CA1422
+    }
+
+    /// <summary>
+    /// From API 30: the insets controller hides the navigation bar with sticky re-show. Drawing under the bars needs the decor call below 35,
+    /// where it became the default and the call itself was obsoleted (the version check is the guard).
+    /// </summary>
+    [SupportedOSPlatform("android30.0")]
+    void GoImmersive30(Window window)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+#pragma warning disable CA1422   // obsoleted at 35, which draws under the bars by default; guarded by the line above
+            window.SetDecorFitsSystemWindows(false);
+#pragma warning restore CA1422
+        }
+
+        var controller = window.InsetsController;
+        if (controller is null) return;
+
+        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+        controller.Hide(NavigationBarsType);
     }
 
     /// <summary>
