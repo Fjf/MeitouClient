@@ -923,6 +923,12 @@ sealed class HudPanels(PlayerInterface player)
     readonly List<(string Bar, string Name, string Arrows, int? ModBar)> _medicalRows = [];
 
     /// <summary>
+    /// The rows bound this frame, as the panel shows them — the phone's stats popup lists these same rows
+    /// (<see cref="Mobile.MobileHud.AddCluster"/>); empty before the first bind.
+    /// </summary>
+    internal IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> MedicalRowsFrame => _medicalRows;
+
+    /// <summary>
     /// The first of a character's medical rows the panel shows when it has more rows than bars (<see cref="ScrolledRows"/>); 0 otherwise.
     /// </summary>
     int _medicalFirstRow;

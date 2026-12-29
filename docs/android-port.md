@@ -61,9 +61,35 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).
 - The text painter (`DebugOverlay`) tries desktop system-font paths, then the game's Exo2; those paths do not exist on Android, so
   `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement — without a font it logs and draws nothing.
-- The interface draws at desktop scale (a phone round reviews that); the game's cursor sprite is not drawn and there is no pointer position until
+- The interface draws at the phone's mobile scale (see "Mobile HUD" below); the game's cursor sprite is not drawn and there is no pointer position until
   the first touch, and the keyboard's tools (settings panel, hotkey overview, debug panels) are not wired. A later scene load re-shows the
   loading screen over the UI (`ReleaseWhenGone` frees only its pictures; the next showing loads them again).
+
+## Mobile HUD
+
+- The Android boot sets `PlayerInterface.MobileUi` once (the loop's `BootWorld`; the property logs `android   ui: mobile scale 2`). The flag rides a
+  factor (`MobileUiScale`, 2) onto the Interface scale setting through the `InterfaceScale` getter, so everything that setting already drives — the
+  faithful screens and their `WindowScale`, the title menu, tooltips, the settings window, the painter's text — grows along the desktop's own
+  Interface-scale path while the saved config value never changes. The classic HUD keeps its `HudScale` clamp (to 100%): its layout panels stay at
+  their 1080p size, and the phone's own widgets carry their own `UiControl.InterfaceScale` mark and pixel-sized text (`FontPixels`), so the cluster's
+  finger sizes hold whatever the setting is. Desktop runs never set the flag; every path is then today's exactly. **Observed** (builds only,
+  2026-12-29): the three build gates pass; the sizes and text pixels are constants to tune in the phone's first look round.
+- The corner cluster (`Ui/Mobile/MobileHud`, the faithful in-game HUD only, under the same `UiVisible` rule as the HUD) replaces the desktop's bottom
+  corners: a round **[Stats]** button and a round **[Actions]** button (120 px at 2400×1080) stack at the bottom-left corner and each toggles its own
+  popup, which renders anchored at the bottom-left and grows up from the buttons — never in the panels' desktop corners. With both open the actions
+  popup sits right of the stats popup (defined non-overlap). The stats popup shows the lead's name, state word and the medical rows (the very rows
+  and values the panel binds, in the game's own life-bar skins); the actions popup shows the clock, money, the floor arrows, the four speed steps
+  (the lit one as the HUD lights it) and tiles for inventory, map, squad, research, build, medic, rescue, help and options. Their captions are all
+  existing catalog keys and their actions the HUD's own, reused from the frame's bindings. The panels they replace — the information group
+  (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`) and every bottom-half panel past `RightHudPanels` — are hidden by the
+  bindings while the flag runs; the squad bar keeps its place unless the buttons sit in it, which they then clear. The title and menu screens are
+  untouched but ride the larger scale (the title's ~15 px buttons double with the window).
+- The bottom-right corner's third round button is the drag-mode switch. It reads and toggles `Ui/Mobile/MobileControls.Active` (`IMobileControls`) —
+  a seam the touch workstream assigns its own drag mode to at merge (MERGE-NOTES); unset, the mode reads as selection and the toggle is a no-op that
+  only takes its own click. The button draws a cross-arrow glyph panning, a marquee box selecting; state shows as a brighter disc fill and rim, and
+  the popups' open state likewise (fills and rims, never a side bar).
+- The popups' plates, buttons and bars are the game's own skins (`Kenshi_FloatingPanelSkin`, `Kenshi_Button1Skin`, `Kenshi_FloorArrow*Skin`,
+  `Kenshi_LifeBar*Skin`); the discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type), so the HUD adds no art assets.
 
 ## Content tiers (Verified on the S25)
 

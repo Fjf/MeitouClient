@@ -846,17 +846,49 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// The Interface scale setting: the UI's size over the window height's own (1 = 100%; applied to the painter once it exists).
+    /// The Interface scale setting: the UI's size over the window height's own (1 = 100%; applied to the painter once it exists). While
+    /// <see cref="MobileUi"/> runs the phone's factor (<see cref="MobileUiScale"/>) rides on it: the setting stays what the player saved.
     /// </summary>
     public float InterfaceScale
     {
-        get => _interfaceScale;
+        get => _interfaceScale * MobileScale;
         set
         {
             _interfaceScale = value;
-            if (UiPainter is not null) UiPainter.InterfaceScale = value;
+            if (UiPainter is not null) UiPainter.InterfaceScale = InterfaceScale;
         }
     }
+
+    /// <summary>
+    /// How much larger the phone's UI is than the setting alone gives: the first step's two, applied to the whole interface through
+    /// <see cref="InterfaceScale"/> and, on the classic HUD, only to the widgets of <see cref="Ui.Mobile.MobileHud"/>, which mark themselves at it.
+    /// Text and window sizes past the phone's reach are read from the same factor; a device round tunes it, not the widgets' own maths.
+    /// </summary>
+    public const float MobileUiScale = 2f;
+
+    bool _mobileUi;
+
+    /// <summary>
+    /// The phone's interface: the Android boot path (its loop, docs/android-port.md "Mobile HUD") sets this once at boot; desktop never does.
+    /// It rides <see cref="MobileUiScale"/> onto <see cref="InterfaceScale"/>, hides the classic HUD's corner panels behind
+    /// <see cref="Ui.Mobile.MobileHud"/>'s corner cluster, and logs the scale once. Off (always on desktop) every path is today's exactly.
+    /// </summary>
+    public bool MobileUi
+    {
+        get => _mobileUi;
+        set
+        {
+            if (_mobileUi == value) return;
+            _mobileUi = value;
+            if (UiPainter is not null) UiPainter.InterfaceScale = InterfaceScale;
+            Console.WriteLine($"android   ui: mobile scale {(value ? MobileUiScale : 1):0.##} (the classic HUD's corners give way to the cluster)");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="MobileUiScale"/> while the phone interface runs, 1 otherwise: what <see cref="InterfaceScale"/> and the mobile widgets multiply.
+    /// </summary>
+    internal float MobileScale => MobileUi ? MobileUiScale : 1f;
 
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings; the game shows mph).

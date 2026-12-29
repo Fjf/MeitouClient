@@ -45,6 +45,18 @@ public sealed partial class UiPainter : IDisposable
     internal const string SpeakerIconType = "SpeakerIcon", SpeakerLevel = "SpeakerLevel", SpeakerMuted = "SpeakerMuted";
 
     /// <summary>
+    /// The type of a control drawn as the phone cluster's round button: a disc and its rim in the control's own state colours (brighter fill and
+    /// rim while selected or hovered, never a bar), its caption centred over it, and an optional <see cref="DiscIconProperty"/> glyph
+    /// (<c>"pan"</c> cross arrows, <c>"select"</c> marquee box) in its text colour.
+    /// </summary>
+    internal const string MobileDiscType = "MobileDisc", DiscIconProperty = "DiscIcon";
+
+    /// <summary>
+    /// Sides of a <see cref="MobileDiscType"/> button's disc (a straight-sided wheel, in keeping with the game's faceted UI).
+    /// </summary>
+    const int DiscSegments = 24;
+
+    /// <summary>
     /// A control property (pixels): the smallest its caption is drawn, in place of the frame's minimum text size; a code mod's character panel line
     /// drawn smaller than the HUD's text takes it (<c>UiCharacterLine.TextScale</c>).
     /// </summary>
@@ -615,6 +627,13 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (c.Type == MobileDiscType)
+        {
+            PaintMobileDisc(c, b, clip, widgetState, selected, width, height, pass);
+            PaintCaption(c, b, clip, widgetState, selected, width, height, minimumTextPixels, pass);
+            return;
+        }
+
         if (c.Type == Multiplayer.ServerShield.ControlType)
         {
             Multiplayer.ServerShield.Draw(b, c.Background with { W = c.Background.W * Alpha(c.Properties) }, _overlay.Triangle);
@@ -665,6 +684,78 @@ public sealed partial class UiPainter : IDisposable
         Multiplayer.MeitouVoiceHud.DrawSpeakerIcon(_overlay, b, colour, level, muted);
         _overlay.Flush(width, height, clip, pass);
     }
+
+    /// <summary>
+    /// The phone cluster's round button: a faceted disc and a rim in the control's own state colours — hover and selection brighten the fill and
+    /// the rim (and the open state takes the active colour), never a bar — plus an optional mode glyph. Its caption goes on after, centred.
+    /// </summary>
+    void PaintMobileDisc(UiControl c, UiRect b, UiRect clip, string state, bool selected, int width, int height, DebugOverlay.OverlayPass pass)
+    {
+        var fill = !c.Enabled ? c.DisabledColour ?? Darken(c.Background, 0.6f)
+            : selected ? c.ActiveColour ?? Darken(c.Background, 2f)
+            : state == "highlighted" ? c.HoverColour ?? Darken(c.Background, 1.5f) : c.Background;
+        fill.W *= Alpha(c.Properties);
+        if (fill.W <= 0.001f) return;
+
+        var edge = Darken(fill, 2.3f);
+        Vector2 centre = new(b.X + b.Width / 2, b.Y + b.Height / 2);
+        float radius = MathF.Min(b.Width, b.Height) / 2, rim = MathF.Max(2f, radius * 0.09f);
+        for (int i = 0; i < DiscSegments; i++)
+        {
+            float a0 = i * MathF.Tau / DiscSegments, a1 = (i + 1) * MathF.Tau / DiscSegments;
+            var p0 = centre + radius * Unit(a0);
+            var p1 = centre + radius * Unit(a1);
+            var q0 = centre + (radius - rim) * Unit(a0);
+            var q1 = centre + (radius - rim) * Unit(a1);
+            _overlay.Triangle(centre, p0, p1, fill);
+            _overlay.Triangle(p0, p1, q1, edge);
+            _overlay.Triangle(p0, q1, q0, edge);
+        }
+
+        if (c.Properties.GetValueOrDefault(DiscIconProperty) is { Length: > 0 } icon) PaintDiscIcon(icon, centre, radius, rim, c);
+        _overlay.Flush(width, height, clip, pass);
+    }
+
+    /// <summary>
+    /// The mode glyph inside a cluster disc, in the control's text colour: <c>"pan"</c> cross arrows, <c>"select"</c> the marquee box of the
+    /// game's own selection drag.
+    /// </summary>
+    void PaintDiscIcon(string icon, Vector2 centre, float radius, float rim, UiControl c)
+    {
+        var ink = c.TextColour ?? DebugOverlay.TextColour;
+        if (icon == "pan")
+        {
+            float reach = radius * 0.5f;
+            _overlay.Line(centre.X - reach, centre.Y, centre.X + reach, centre.Y, rim * 0.7f, ink);
+            _overlay.Line(centre.X, centre.Y - reach, centre.X, centre.Y + reach, rim * 0.7f, ink);
+            Span<Vector2> directions = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
+            foreach (var dir in directions)
+            {
+                Vector2 side = new(-dir.Y, dir.X);
+                Vector2 tip = centre + dir * radius * 0.62f, back = centre + dir * radius * 0.42f;
+                _overlay.Triangle(tip, back + side * radius * 0.16f, back - side * radius * 0.16f, ink);
+            }
+
+            return;
+        }
+
+        float half = radius * 0.5f, thickness = rim * 0.8f;
+        _overlay.Rect(centre.X - half, centre.Y - half, centre.X + half, centre.Y - half + thickness, ink);
+        _overlay.Rect(centre.X - half, centre.Y + half - thickness, centre.X + half, centre.Y + half, ink);
+        _overlay.Rect(centre.X - half, centre.Y - half, centre.X - half + thickness, centre.Y + half, ink);
+        _overlay.Rect(centre.X + half - thickness, centre.Y - half, centre.X + half, centre.Y + half, ink);
+    }
+
+    /// <summary>
+    /// <paramref name="colour"/> with each colour channel scaled by <paramref name="factor"/> and capped at one; its alpha untouched.
+    /// </summary>
+    static Vector4 Darken(Vector4 colour, float factor) => new(
+        MathF.Min(colour.X * factor, 1f), MathF.Min(colour.Y * factor, 1f), MathF.Min(colour.Z * factor, 1f), colour.W);
+
+    /// <summary>
+    /// The unit vector at angle <paramref name="a"/> radians.
+    /// </summary>
+    static Vector2 Unit(float a) => new(MathF.Cos(a), MathF.Sin(a));
 
     /// <summary>
     /// The state a control without a <c>State</c> property is in: disabled, highlighted (under the mouse) or normal. The button of the active

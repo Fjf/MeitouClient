@@ -80,6 +80,17 @@ sealed partial class PlayerInterface
     internal bool SettingsOpen;
 
     /// <summary>
+    /// The phone's stats popup is open over its corner button (<see cref="Ui.Mobile.MobileHud"/>; only ever set with
+    /// <see cref="MobileUi"/>).
+    /// </summary>
+    internal bool MobileStatsOpen;
+
+    /// <summary>
+    /// The phone's actions popup is open over its corner button (<see cref="Ui.Mobile.MobileHud"/>).
+    /// </summary>
+    internal bool MobileActionsOpen;
+
+    /// <summary>
     /// The game HUD is hidden while the Settings window is docked on the Graphics tab so the live world shows unobstructed.
     /// </summary>
     internal bool HideHudForSettings;
@@ -205,9 +216,10 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The share of the screen's width from which a panel of the HUD's bottom belongs to its right group: the floor, speed, time, shortcut and orders
-    /// panels (Kenshi_MainPanel.layout) lie past it, the information, medical and squad panels before it.
+    /// panels (Kenshi_MainPanel.layout) lie past it, the information, medical and squad panels before it. The phone cluster hides the right group
+    /// whole (<see cref="Ui.Mobile.MobileHud.BindHud"/>).
     /// </summary>
-    const float RightHudPanels = 0.66f;
+    internal const float RightHudPanels = 0.66f;
 
     /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
@@ -459,7 +471,7 @@ sealed partial class PlayerInterface
         {
             Mode = UiMode,
             FontSizeSetting = _fontSize,
-            InterfaceScale = _interfaceScale,
+            InterfaceScale = InterfaceScale,   // the effective scale: the phone's factor rides on the setting (MobileUi)
             MapRoads = WorldMap.DrawFaithfulLines,
         };
 
@@ -968,6 +980,7 @@ sealed partial class PlayerInterface
         var b = new UiBindings { TemplateScale = HudUiScale };
         PresizeBindings(b);
         PlaceHudPanels(b);
+        if (MobileUi) Ui.Mobile.MobileHud.BindHud(this, b);   // the corner popups carry the corner panels' content (docs/android-port.md)
         var lead = Lead();
         BindStatusTexts(b, lead);
         BindShortcutButtons(b);
@@ -1380,7 +1393,8 @@ sealed partial class PlayerInterface
     /// What a base was arranged from: when it changes, the base is arranged again.
     /// </summary>
     readonly record struct UiBaseKey(WorldSnapshot Snapshot, Vector2 Mouse, int Width, int Height, UiMode Mode, GameLanguage Language,
-        int Input, int Town, int? Tutorial, double Speed, bool Paused, bool Hud, bool Ctrl, bool Alt, bool ShotWithoutMenus);
+        int Input, int Town, int? Tutorial, double Speed, bool Paused, bool Hud, bool Ctrl, bool Alt, bool ShotWithoutMenus,
+        bool MobileStats, bool MobileActions, bool MobilePanMode);
 
     /// <summary>
     /// Whether the pointer lay over a <see cref="UiOverlayLayer.Popup"/> mod overlay control in the last <see cref="ArrangeUi"/> frame.
@@ -1483,6 +1497,7 @@ sealed partial class PlayerInterface
         {
             AddHudContents(controls);
             if (HudScale != InterfaceScale) MarkHudScale(controls, layers);
+            if (MobileUi) AddMobileCluster(controls, b);
         }
 
         int hudEnd = controls.Count;
@@ -1543,6 +1558,19 @@ sealed partial class PlayerInterface
         {
             ArrangingHud = false;
         }
+    }
+
+    /// <summary>
+    /// The phone's corner cluster over the classic HUD's controls (<see cref="Ui.Mobile.MobileHud"/>): its popups show what this frame's bindings
+    /// hold — the medical rows the panel itself lists and the speed steps' own captions, the pause button marked as the HUD marks it (bars, not a
+    /// word). Runs only with <see cref="MobileUi"/>; the desktop arrangement never gains a control from it.
+    /// </summary>
+    void AddMobileCluster(List<UiControl> controls, UiBindings b)
+    {
+        var speedCaptions = new string[SpeedButtons];
+        speedCaptions[0] = "II";
+        for (int i = 1; i < SpeedButtons; i++) speedCaptions[i] = $"{ButtonSpeed(i):0.#}x";
+        Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, speedCaptions);
     }
 
     /// <summary>
@@ -1796,7 +1824,8 @@ sealed partial class PlayerInterface
     /// This frame's base key.
     /// </summary>
     UiBaseKey BaseKey(bool hud) => new(Session.CurrentSnapshot, Mouse, Width, Height, UiMode, Loc.Language, UiInput, TownPanel.ShownTown,
-        TutorialWindow.TutorialShown, Session.Simulation.Speed, Session.Simulation.IsPaused, hud, CtrlHeld, AltHeld, FeedbackPanel.ShotWithoutMenus);
+        TutorialWindow.TutorialShown, Session.Simulation.Speed, Session.Simulation.IsPaused, hud, CtrlHeld, AltHeld, FeedbackPanel.ShotWithoutMenus,
+        MobileStatsOpen, MobileActionsOpen, Ui.Mobile.MobileControls.Active?.DragPansCamera ?? false);
 
     /// <summary>
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
@@ -1940,6 +1969,12 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud && ChristmasNotice?.TryClick(this, c) == true) return;
         if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || DismantleStash.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
         if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
+        if (c.Action.StartsWith(Ui.Mobile.MobileHud.ActionPrefix, StringComparison.Ordinal))
+        {
+            MobileHudPress(c);
+            return;
+        }
+
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
             ToggleOverviewTab(c);
@@ -1950,12 +1985,35 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// A click on one of the phone cluster's own buttons (<see cref="Ui.Mobile.MobileHud"/>): its toggles and the overview tabs its tiles open.
+    /// The tiles that reuse a HUD action (inventory, speed, orders, build, help, the floor) never reach here; they run as the layout's buttons do.
+    /// </summary>
+    void MobileHudPress(UiControl c)
+    {
+        InterfaceSounds.Sound("General_Click");
+        switch (c.Action[Ui.Mobile.MobileHud.ActionPrefix.Length..])
+        {
+            case "stats": MobileStatsOpen = !MobileStatsOpen; break;
+            case "actions": MobileActionsOpen = !MobileActionsOpen; break;
+            case "dragmode": Ui.Mobile.MobileControls.Active?.ToggleDragMode(); break;
+            case "map": ToggleOverviewTab(0); break;
+            case "squad": ToggleOverviewTab(4); break;
+            case "tech": ToggleOverviewTab(2); break;
+            case "options": OpenOptions?.Invoke(); break;
+        }
+    }
+
+    /// <summary>
     /// An overview shortcut button (research, squads, or the overview's first tab): opens the overview on its tab; a click on the open tab's button
     /// closes it.
     /// </summary>
-    void ToggleOverviewTab(UiControl c)
+    void ToggleOverviewTab(UiControl c) => ToggleOverviewTab(c.Name == "ShortcutTechButton" ? 2 : c.Name == "ShortcutSquadButton" ? 4 : 0);
+
+    /// <summary>
+    /// The overview tab <paramref name="tab"/>: opens the overview on it; a click while that tab is the open one closes it.
+    /// </summary>
+    void ToggleOverviewTab(int tab)
     {
-        int tab = c.Name == "ShortcutTechButton" ? 2 : c.Name == "ShortcutSquadButton" ? 4 : 0;
         if (FaithfulScreens.IsOpen("overview") && FaithfulScreens.GetTab("overview", "TabsMain") == tab)
         {
             FaithfulScreens.Close("overview");
