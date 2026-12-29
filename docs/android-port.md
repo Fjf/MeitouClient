@@ -17,7 +17,10 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 
 - `src/Meitou.Droid`: a `net11.0-android` Debug APK host, id `com.meitou.android`, assembly `meitou-android`, min API 26. One `MainActivity`
   (full-screen landscape) holds one `SurfaceView`; each live surface gets a render thread (`AndroidRenderLoop`) running the engine, so the
-  Vulkan device is created and released inside the surface's lifetime (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`).
+  Vulkan device is created and released inside the surface's lifetime (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`). The
+  navigation bar is hidden while the game runs (the corner hotkeys reach the screen's edge): the insets controller from API 30, the decor's
+  sticky-immersive flags below it, re-asserted on every window focus. It must not run inside `OnCreate`: the window has no decor view or
+  insets controller before its content is attached, and the call crashes the launch (observed on the S25).
 - Deliberately out of `MeitouClient.slnx`: the repo-root solution build (CI's `dotnet test`) must never require the .NET-for-Android workload.
   Precedent: `Meitou.References.csproj`, likewise packed outside the solution (`tools/scripts/package-references.ps1`).
   `.github/workflows/android-apk.yml` is the one CI path that installs the `android` workload, builds the project with `-p:MeitouMetal=false`
