@@ -36,7 +36,23 @@
     <!-- XA0141: Silk.NET.Windowing.Sdl ships prebuilt SDL2 libraries without the 16 KB page size Android 16 asks for. They are packaged only
          because the desktop game references that package; this host never takes its SDL windowing path. Not ours to rebuild. -->
     <NoWarn>$(NoWarn);XA0141</NoWarn>
+    <!-- The runtime's tuning the game measured on desktop (src/Meitou.Game/Meitou.Game.csproj, DECISIONS 11 and 19). This app — not
+         MeitouClient — is the process entry, and CoreCLR reads this app's runtimeconfig: the game's own runtimeconfig rides in the APK unused,
+         so without these the boot paid tiered JIT (every load method quick-compiled first and re-compiled while hot, the stalls DECISIONS 19
+         took out of desktop) and the default gen0 budget. Android's CoreCLR ignores the server-heap rows — its boot log says gc workstation
+         with them set (docs/android-port.md "Performance") — but the JIT and budget rows land, so the whole set rides for parity. -->
+    <TieredPGO>false</TieredPGO>
+    <TieredCompilation>false</TieredCompilation>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The game's own GC shape (docs/engine.md "GC"); Android keeps its workstation collector but takes the 16 MB gen0 budget and the
+         unpinned threads. The heap-count row is part of the desktop's set and inert here. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="16777216" />
+  </ItemGroup>
 
   <!-- The natives the desktop engine P/Invokes that no packaged dependency carries — the shaderc compiler for Silk's shader front-end and OpenAL
        Soft for Silk's audio — sit in native\arm64-v8a\, which the Android SDK packs by its ABI-named-folder convention. libvulkan.so is an AOSP
