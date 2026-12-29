@@ -95,8 +95,8 @@ static class Baker
         foreach (var (path, relative) in EnumerateTextures(install.DataDirectory))
         {
             if (!o.Selected(relative)) continue;
-            var job = PlanFile(path, relative, o.MaxSize);
-            stats.Planned(job, o.DryRun ? Estimate(job, o.MaxSize) : 0);
+            var job = PlanFile(path, relative, o);
+            stats.Planned(job, o.DryRun ? Estimate(job, o.MaxSizeFor(job.Relative)) : 0);
             if (job.Action is JobAction.BakeDds or JobAction.BakeImage) jobs.Add(job);
         }
 
@@ -105,12 +105,14 @@ static class Baker
     }
 
     /// <summary>
-    /// One file's plan from its container header alone: a .dds through the layout reader (it never touches the pixels), the other images
-    /// through <see cref="Bitmaps.Dimensions"/>; an unreadable header skips the file with the reason.
+    /// One file's plan from its container header alone, sized by <see cref="Options.MaxSizeFor"/> (gui art is never shrunk): a .dds
+    /// through the layout reader (it never touches the pixels), the other images through <see cref="Bitmaps.Dimensions"/>; an
+    /// unreadable header skips the file with the reason.
     /// </summary>
-    static Job PlanFile(string path, string relative, int maxSize)
+    static Job PlanFile(string path, string relative, Options o)
     {
         long size = new FileInfo(path).Length;
+        int maxSize = o.MaxSizeFor(relative);
         string extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension == ".dds") return Job.PlanDds(path, relative, size, maxSize);
 
@@ -157,12 +159,12 @@ static class Baker
 
                 if (job.Action == JobAction.BakeDds)
                 {
-                    var (bytes, conversion) = DdsPipeline.Bake(job, o.MaxSize, outPath);
+                    var (bytes, conversion) = DdsPipeline.Bake(job, o.MaxSizeFor(job.Relative), outPath);
                     stats.Baked(job, bytes, conversion);
                 }
                 else
                 {
-                    stats.Baked(job, Bitmaps.Bake(job, o.MaxSize, outPath), string.Empty);
+                    stats.Baked(job, Bitmaps.Bake(job, o.MaxSizeFor(job.Relative), outPath), string.Empty);
                 }
             }
             catch (Exception e)
@@ -268,7 +270,7 @@ static class Baker
     static void PrintSummary(Options o, Stats stats, InstallTotals totals, IReadOnlyList<Job> jobs, TimeSpan elapsed)
     {
         long replacedSource = jobs.Sum(j => j.SourceBytes);
-        long pack = o.DryRun ? jobs.Sum(j => Estimate(j, o.MaxSize)) : stats.BakedBytes;
+        long pack = o.DryRun ? jobs.Sum(j => Estimate(j, o.MaxSizeFor(j.Relative))) : stats.BakedBytes;
         long projected = totals.Total - totals.Audio - replacedSource + pack;
 
         Console.WriteLine();

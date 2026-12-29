@@ -109,4 +109,19 @@ sealed class Options
     /// </summary>
     public bool Selected(string relative) =>
         Only.Count == 0 || Only.Any(p => relative.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The longest side a bake may shrink the file at <paramref name="relative"/> to: art under <c>gui\</c> keeps its source size
+    /// (MyGUI XML addresses it with pixel rectangles divided by the loaded texture's actual size, exactly as the original MyGUI does,
+    /// so a resized copy samples the wrong pixels: a halved loading screen smeared across the S25, 2026-12-29). Everything else
+    /// halves to <see cref="MaxSize"/>; a gui file whose container the phone cannot take as stored still bakes, just at full size.
+    /// </summary>
+    public int MaxSizeFor(string relative) => IsGuiArt(relative) ? int.MaxValue : MaxSize;
+
+    /// <summary>
+    /// Whether a <c>data\</c>-relative path sits under <c>gui\</c>: the tree MyGUI addresses in declared pixels (skin atlases, image
+    /// sets, loading and title screens, tutorial pictures).
+    /// </summary>
+    static bool IsGuiArt(string relative) =>
+        relative.StartsWith("gui", StringComparison.OrdinalIgnoreCase) && (relative.Length == 3 || relative[3] is '\\' or '/');
 }

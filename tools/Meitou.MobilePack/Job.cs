@@ -8,18 +8,19 @@ namespace Meitou.MobilePack;
 enum JobAction
 {
     /// <summary>
-    /// Re-encode the <c>.dds</c> (resize, full mip chain, phone-friendly block format) into the pack.
+    /// Re-encode the <c>.dds</c> into the pack (shrunk to the file's cap from <see cref="Options.MaxSizeFor"/> where one applies, full
+    /// mip chain, phone-friendly block format).
     /// </summary>
     BakeDds,
 
     /// <summary>
-    /// Resize and re-encode the <c>.png</c> or <c>.tga</c> into the pack.
+    /// Resize and re-encode the <c>.png</c> or <c>.tga</c> into the pack; gui images are never resized and so never bake.
     /// </summary>
     BakeImage,
 
     /// <summary>
     /// Leave the file to the base install: it is already phone-friendly (a compressed single 2D <c>.dds</c> with a full chain, or an image
-    /// within <see cref="Options.MaxSize"/>).
+    /// within the cap for its path, see <see cref="Options.MaxSizeFor"/>; gui art has no cap and always stays whole).
     /// </summary>
     LeaveBase,
 

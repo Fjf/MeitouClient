@@ -109,8 +109,9 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 
 - Tier A (minimal boot): `data/gamedata.base`, `resources.cfg` and `data/gui/fonts/Exo2-*.ttf` under `KENSHI_PATH` boot to the spinner-only
   loading screen with the log advancing.
-- Tier C (full content): the base install minus every `audio` and `editor` folder, plus the `MeitouMobilePack` mod. One full bake run against a
-  base install projected a ~5.2 GB phone install, ~56% below the full install.
+- Tier C (full content): the base install minus every `audio` and `editor` folder and minus the files the pack replaces (those ride in the
+  mod), plus the `MeitouMobilePack` mod. One full bake run against a base install projected a ~5.2 GB phone install, ~56% below the full
+  install. Everything the pack leaves in the base must actually be staged there — that is its only copy on the phone.
 - The tool (`tools/Meitou.MobilePack`; unlike the APK host, it is in the solution):
   `meitou-mobilepack [--install <path>] [--out <path>] [--max-size 1024] [--dry-run] [--only <data-prefix>]... [--jobs n]`, plus
   `--verify <baked mod> [--decode-checks n]` which reopens the baked `.dds` with the repo's reader and checks the pass-through contract.
@@ -120,6 +121,13 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   conversion's cost is tabled in `BAKE-REPORT.md`), and every file gets the full mip chain down to 1x1 because
   `WorldTextureCache.CanUploadCompressed` uploads a stored BCn image straight to the GPU only with the full chain. As a mod it overrides base
   files by name (the last registered location wins, [formats/overview](formats/overview.md) "Resource lookup and mod overrides").
+- Art under `gui\` is exempt from `--max-size` (`Options.MaxSizeFor`): MyGUI XML addresses it with declared pixel rectangles that every
+  consumer divides by the loaded texture's **actual** size (as the original MyGUI does — `MeitouControlPainter.PaintImage`,
+  `UiPainter.DrawImageBox`/`PaintSkinPart`), so a resized copy silently samples wrong pixels instead of scaling. A gui file keeps its source
+  size; one the phone cannot upload as stored still re-encodes (format only, full size), the rest ride in the base copy whole.
+  **Verified** (S25 + the Steam install, 2026-12-29): the pre-exemption pack halved the 1920x1080 `loading_screenN.dds` to 960x540, and the
+  loading screen then painted only its widget's top-left half and smeared the clamp edge across the rest (the same capture's
+  `Kenshi_UI.png` atlas was halved and the roster cells drew broken with it). The renderer was right and was not changed — the pack was.
 
 ## Natives
 

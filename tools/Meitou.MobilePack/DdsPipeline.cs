@@ -3,7 +3,8 @@ using Meitou.Data.Textures;
 namespace Meitou.MobilePack;
 
 /// <summary>
-/// The <c>.dds</c> bake: decode the file's level 0, halve it to <see cref="Options.MaxSize"/> like the engine's own mip steps, and write
+/// The <c>.dds</c> bake: decode the file's level 0, halve it to the file's cap from <see cref="Options.MaxSizeFor"/> (gui art keeps
+/// its size) like the engine's own mip steps, and write
 /// the same relative path back as a block-compressed single 2D texture with the full chain to 1 x 1 that the phone's GPU pass-through needs
 /// (<c>WorldTextureCache.CanUploadCompressed</c>, src/Meitou.Game/Rendering/Frame/WorldTextureCache.cs:1457: BC1-BC5 or BC7, one image,
 /// <c>MipCount == 1 + log2(max side)</c>). Channels are kept exactly as stored — the engine samples BCn and sRGB variants as stored

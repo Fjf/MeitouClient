@@ -37,6 +37,9 @@ static class Report
             .Append($"- Install: `{installRoot}`\n")
             .Append($"- Out: `{o.Out}`\n")
             .Append($"- Max side: {o.MaxSize} (bigger textures are halved to it; names are kept exactly — `_HI.` / `_LO.` tokens steer the game's quality drop and renaming would change what stays sharp, docs/formats/dds.md \"Dead references\")\n")
+            .Append("- Gui exemption: files under `data\\gui` keep their source size and ride in the base copy — MyGUI XML addresses them with pixel\n"
+                  + "  rectangles divided by the loaded texture's actual size (as the original MyGUI does), so a resized copy samples the wrong pixels.\n"
+                  + "  A gui file whose container the phone cannot take as stored still bakes, just at full size.\n")
             .Append($"- Folders never entered: {string.Join(", ", Baker.SkippedDirectories.Select(d => $"`{d}`"))} (audio and the editor are dropped on the phone separately; locale/translation and game-written icons are not baked art)\n\n");
     }
 
@@ -134,7 +137,7 @@ static class Report
     static void Projection(StringBuilder text, Options o, InstallTotals totals, IReadOnlyList<Job> jobs, Stats stats)
     {
         long replacedSource = jobs.Sum(j => j.SourceBytes);
-        long pack = o.DryRun ? jobs.Sum(j => Baker.Estimate(j, o.MaxSize)) : stats.BakedBytes;
+        long pack = o.DryRun ? jobs.Sum(j => Baker.Estimate(j, o.MaxSizeFor(j.Relative))) : stats.BakedBytes;
         long projected = totals.Total - totals.Audio - replacedSource + pack;
 
         text.Append("## Projected phone install\n\n")
@@ -144,7 +147,7 @@ static class Report
             .Append($"| − files the pack replaces ({jobs.Count} source files) | {Baker.MiB(replacedSource)} |\n")
             .Append($"| + the pack ({(o.DryRun ? "estimated" : $"{stats.BakedCount} files")}) | {Baker.MiB(pack)} |\n")
             .Append($"| **= projected install**{(o.DryRun ? " (dry-run estimate)" : "")} | **{Baker.MiB(projected)}** |\n\n")
-            .Append($"Files the pack left in the base are already within {o.MaxSize} and unchanged; a phone install can additionally drop every folder named `editor` itself, worth {Baker.MiB(totals.Editor)} in this install.\n\n");
+            .Append($"Files the pack left in the base are already within {o.MaxSize} (gui art is uncapped and left whole) and unchanged; a phone install can additionally drop every folder named `editor` itself, worth {Baker.MiB(totals.Editor)} in this install.\n\n");
     }
 
     /// <summary>
