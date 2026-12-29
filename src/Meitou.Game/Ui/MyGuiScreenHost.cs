@@ -601,10 +601,16 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
         _edit = null;
         if (c.Type == "Button")
         {
-            if (beginButtonDrag?.Invoke(id, c, p) != true) _pressedButton = (id, c.Name, c.Action);
+            var drag = beginButtonDrag?.Invoke(id, c, p);   // M5d-probe
+            Console.WriteLine($"ui-probe down {id}:{c.Name} act={c.Action} bounds={c.Bounds} drag={drag}");   // M5d-probe
+            if (drag != true) _pressedButton = (id, c.Name, c.Action);
             return true;
         }
 
+        Console.WriteLine($"ui-probe down {id}:{c.Name} type={c.Type} NOT-BUTTON bounds={c.Bounds} -> window drag");   // M5d-probe
+        if (id == "new-game")   // M5d-probe: dump the frame's controls
+            foreach (var d in LastFrame.FirstOrDefault(f => f.Id == id)?.Controls ?? [])
+                Console.WriteLine($"ui-probe ctrl {d.Name} [{d.Type}] act={d.Action} {d.Bounds} en={d.Enabled}");
         BeginWindowDrag(id, s, p);
         return true;
     }
@@ -786,6 +792,8 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     public void PointerUp(Vector2 p)
     {
         var pressed = _pressedButton;
+        var probeHit = Pick(p);   // M5d-probe
+        Console.WriteLine($"ui-probe up pressed={(pressed is null ? "-" : pressed.Value.Screen + ":" + pressed.Value.Widget)} hit={(probeHit is { } h ? h.Id + ":" + h.Control.Name + " en=" + h.Control.Enabled : "null")}");   // M5d-probe
         PointerUp();
         if (pressed is not { } b || Pick(p) is not { } hit || !hit.Control.Enabled) return;
         if (hit.Id != b.Screen || hit.Control.Name != b.Widget || hit.Control.Action != b.Action) return;

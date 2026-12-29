@@ -386,11 +386,14 @@ public sealed class TouchInputAdapter
     /// </summary>
     void Press(Vector2 at, InputState? input)
     {
+        Console.WriteLine($"ui-probe tap-press @ {at} input={input is not null} covered={_host.Transitions.Covered} player={_host.Player is not null}");   // M5d-probe
         if (input is null || _host.Player is not { } player || _host.Transitions.Covered) return;
 
         input.SetPointer(MouseButton.Left, true);
         _held = true;
-        if (!player.MouseDown(MouseButton.Left, at, shift: false)) input.SetMouseButton(MouseButton.Left, true);
+        bool ui = player.MouseDown(MouseButton.Left, at, shift: false);   // M5d-probe
+        Console.WriteLine($"ui-probe tap-press forwarded ui={ui}");   // M5d-probe
+        if (!ui) input.SetMouseButton(MouseButton.Left, true);
     }
 
     /// <summary>

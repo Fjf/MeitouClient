@@ -214,7 +214,11 @@ sealed partial class PlayerInterface
     /// <summary>
     /// Raises <see cref="ScreenAction"/> for a feature class (an event is raised only by its own type).
     /// </summary>
-    internal void RaiseScreenAction(MyGuiEvent e) => ScreenAction?.Invoke(e);
+    internal void RaiseScreenAction(MyGuiEvent e)
+    {
+        Console.WriteLine($"android   raise action: {e}");   // M5d-probe
+        ScreenAction?.Invoke(e);
+    }
 
     #endregion
 
@@ -1977,10 +1981,19 @@ sealed partial class PlayerInterface
     /// </summary>
     void ClickHudControl(Vector2 p)
     {
-        if (_hudPress is not { } pressed) return;
+        if (_hudPress is not { } pressed)
+        {
+            if (MobileUi) Console.WriteLine("ui-probe hudclick no-press");   // M5d-probe
+            return;
+        }
 
         _hudPress = null;
-        if (!UiVisible || MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is not { } c) return;
+        if (!UiVisible || MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is not { } c)
+        {
+            if (MobileUi) Console.WriteLine($"ui-probe hudclick no-hit name={pressed.Name}");   // M5d-probe
+            return;
+        }
+        if (MobileUi) Console.WriteLine($"ui-probe hudclick hit {c.Name} act={c.Action}");   // M5d-probe
         if (c.Name != pressed.Name || c.Action != pressed.Action || c.Argument != pressed.Argument) return;
 
         if (SquadWindows.SquadTabClick(c)) return;
@@ -2078,6 +2091,13 @@ sealed partial class PlayerInterface
         if (!UiVisible) return false;
         if (!NativeMeitouHud && Chat.ChannelsPopupOpen && !ChatPanel.ContainsPopup(p)) Chat.ChannelsPopupOpen = false;
         var controls = ArrangeUi();
+        if (MobileUi)
+        {
+            Console.WriteLine($"ui-probe uimouse @ {p} ui={UiVisible} native={NativeMeitouHud} n={controls.Count}");   // M5d-probe
+            foreach (var c in controls)
+                if (c.Action.Contains("mei", StringComparison.Ordinal))
+                    Console.WriteLine($"ui-probe hudctl {c.Name} act={c.Action} {c.Bounds}");   // M5d-probe
+        }
         if (!NativeMeitouHud && Chat.ChannelsPopupOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } chatPopup
             && Multiplayer.FaithfulChatPanel.IsPopupInteractive(chatPopup.Name))
         {
@@ -2107,6 +2127,7 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadPointerDown(p)) return true;
         if (FaithfulScreens.PointerDown(p, Production.QueuePointerDown))
         {
+            if (MobileUi) Console.WriteLine("ui-probe uimouse faithful-screen");   // M5d-probe
             UpdateMenuPause();
             return true;
         }

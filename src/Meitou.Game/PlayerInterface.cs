@@ -1824,16 +1824,30 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         UiInput++;
+        if (MobileUi) Console.WriteLine($"ui-probe mousedown {button} @ {p} hud={NativeMeitouHud}");   // M5d-probe
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
         if (button == MouseButton.Left) _hudPress = null;
-        if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
-        if (button == MouseButton.Left && FeedbackPanel.ShortcutDown(p)) return true;
+        if (button == MouseButton.Left && Formations.CancelPress())
+        {
+            Console.WriteLine("ui-probe eat formations");   // M5d-probe
+            return true;
+        }
+        if (button == MouseButton.Left && FeedbackPanel.ShortcutDown(p))
+        {
+            Console.WriteLine("ui-probe eat feedback");   // M5d-probe
+            return true;
+        }
         bool overPopup = OverPopupOverlay(p);
-        if (!overPopup && Wardrobe.Press(this, p, button == MouseButton.Left)) return true;
+        if (!overPopup && Wardrobe.Press(this, p, button == MouseButton.Left))
+        {
+            Console.WriteLine("ui-probe eat wardrobe");   // M5d-probe
+            return true;
+        }
         if (!overPopup && SleighPanel.Contains(this, p))
         {
             if (button == MouseButton.Left) _sleighPanel.Press(this, p);
 
+            Console.WriteLine("ui-probe eat sleigh");   // M5d-probe
             return true;
         }
 
@@ -1896,9 +1910,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     bool LeftDown(Vector2 p, bool alt, bool ctrl, bool shift)
     {
         // An open menu takes no press: its rows act on the release, a press beside it does nothing (FUN_1407a7f10).
-        if (ContextMenuWindow.OpenMenu is not null) return true;
+        if (ContextMenuWindow.OpenMenu is not null)
+        {
+            if (MobileUi) Console.WriteLine("ui-probe leftdown open-menu");   // M5d-probe
+            return true;
+        }
         if (UiMouseDown(p)) return true;
-        if (OverHud(p)) return true;
+        if (OverHud(p))
+        {
+            if (MobileUi) Console.WriteLine("ui-probe leftdown overhud");   // M5d-probe
+            return true;
+        }
 
         // Debug "Explode on click": the host takes the press on the ground (the point under the cursor, if any) instead of the selection.
         if (Picking.WorldClick is { } worldClick && !WorldMap.MapTabShown
