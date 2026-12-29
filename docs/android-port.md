@@ -112,6 +112,11 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - Tier C (full content): the base install minus every `audio` and `editor` folder and minus the files the pack replaces (those ride in the
   mod), plus the `MeitouMobilePack` mod. One full bake run against a base install projected a ~5.2 GB phone install, ~56% below the full
   install. Everything the pack leaves in the base must actually be staged there — that is its only copy on the phone.
+- The phone's `KENSHI_PATH` is the app's **internal** files dir (`/data/data/com.meitou.android/files`, seen as `files/` through `run-as`) —
+  **Observed** (S25, 2026-12-29): the app never reads the external `/sdcard/Android/data/...` tree for game content. `adb push` cannot write
+  internal files; stage under the app's external dir and copy with `run-as sh` (a pushed script beats nested quoting, which mangles
+  space-containing names). The exempted gui files (`loading_screen1-6/9/10`, `GUI_Map` both copies, `Kenshi_UI.png`) sit in base
+  `data/gui/gfx` (15 files there, 5 dds left in the pack's `gui/gfx`).
 - The tool (`tools/Meitou.MobilePack`; unlike the APK host, it is in the solution):
   `meitou-mobilepack [--install <path>] [--out <path>] [--max-size 1024] [--dry-run] [--only <data-prefix>]... [--jobs n]`, plus
   `--verify <baked mod> [--decode-checks n]` which reopens the baked `.dds` with the repo's reader and checks the pass-through contract.
