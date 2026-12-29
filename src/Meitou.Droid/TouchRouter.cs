@@ -19,13 +19,14 @@ public sealed partial class MainActivity
 
     /// <summary>
     /// Forwards the gesture with the surface's size as the engine thread currently knows it, so the engine can scale the view's pixels
-    /// to the swapchain's.
+    /// to the swapchain's, and re-asks the IME while a game field is open (<see cref="RaiseImeForTouch"/>).
     /// </summary>
     public override bool OnTouchEvent(MotionEvent? e)
     {
         if (e is null) return false;
 
         (_touch ??= new TouchRouter(this)).Handle(e, _loop?.Size);
+        RaiseImeForTouch();
         return true;
     }
 }

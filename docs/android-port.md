@@ -108,6 +108,39 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - Two-finger gestures ride the injection path (the adapter injects the engine's own keys, so bindings and mods see them): pan (WASD), pinch = wheel
   zoom, and twist about the pair's midpoint rotates the camera (`RotateLeft` / `RotateRight`, the Q / E actions).
 
+## Soft keyboard
+
+- The game's text fields have no window of their own, so the Activity keeps one hidden 1-pixel `EditText` (`src/Meitou.Droid/ImeBridge.cs`) over the
+  SurfaceView as the window's only edit field. The engine's half (`Host/Input/ImeInputAdapter.cs`) polls both edit systems every frame — the kit UI's
+  keyboard capture (`HudComposer.CapturesKeyboard`), the chat line, and the faithful MyGUI screens' focused edit box (hints from
+  `MyGuiScreenHost.EditHints`: multi-line, password, read-only) — and reports a focus change; the app then shows the IME over that field (read-only
+  boxes, which MyGUI focuses to select, get no keyboard). What the IME commits rides a queue drained by the Android loop beside the touch adapter and
+  enters the game through the desktop's own entries, `PlayerInterface.UiText`/`UiKey`, so caret, length limits and per-field character rules apply
+  unchanged and desktop runs cannot change. **Verified** on the S25 (Honeyboard and Gboard): the multiplayer dialog's name box takes focus, typed
+  characters appear in the game's field, its delete removes them, and the IME's Done key is the field's Enter (on the set-username prompt Enter
+  presses Save; on the dialog's box it only commits the edit, which is what Enter does there on desktop).
+- The keyboard's delete must reach the game even though the field's real text lives in the game: the bridge forwards a diff of the buffer against the
+  change it last saw — gained characters type, lost ones are the game's Backspace — and the buffer always keeps one zero-width-space phantom so it is
+  never empty to the keyboard. That is load-bearing: Samsung's keyboard answers a delete on a field it believes empty with nothing at all (no key
+  event, no input-connection call — **Observed**), and the phantom must stay invisible (a visible letter joins the keyboard's suggestion strip) and
+  be no digit (that keyboard then treats the field as a number to reformat).
+  A physical keyboard's keys land as ordinary edits on the same buffer while a field is open and ride the same forward.
+- Two focus facts keep the delete key alive, both in the field: `RequestFocus` must come **after** `ShowSoftInput` (the show call re-drops focus raised
+  before it within milliseconds, and typing rides on through the bound connection while the delete key — whose edit the IME only performs against a
+  focused view — goes silent), and the field must have non-empty
+  bounds (the framework's focus search when the keyboard appears skips empty-rect views, so a 0×0 field loses focus the same way — hence 1 pixel).
+  The field also takes itself back once (`OnFocusChanged`) if anything else takes it while a game field is open.
+- Show and hide never disturb the picture: the window's soft-input mode is `adjustNothing | stateAlwaysHidden` with `noExtractUi|noFullscreen` IME
+  flags, so the surface is never resized and the swapchain never rebuilds — **Verified** on the S25: across boots and dozens of show/hide/focus
+  cycles (including mid-field IME switches) `log.txt` shows the swapchain line once per boot only, at boot. The engine's focus edge catches every way
+  a field closes (click-outside commit, Enter, Escape, the window closing, backgrounding), so the keyboard never outlives its field by more than a
+  frame; the back key closes the keyboard without the game seeing it, and the next touch re-raises it while a field is still open.
+- Caveats, all **Observed** on the S25: under `adjustNothing` the landscape keyboard covers the screen's bottom half, and the dialog fields that sit
+  there (the name box) are hidden while typing — the caret keeps working under the cover; a field's caret stays at the game's end of the text (the
+  IME always edits at its own caret, which the bridge parks at the end, so mid-word editing stays a desktop gesture); and Honeyboard swallows the
+  very first key tap right after its keyboard appears (second tap lands). A composing keyboard's (CJK, untested on the phone) intermediate text
+  arrives as buffer edits too, so the diff forwards it and then forwards the committed replacement around it.
+
 ## Content tiers (Verified on the S25)
 
 - Tier A (minimal boot): `data/gamedata.base`, `resources.cfg` and `data/gui/fonts/Exo2-*.ttf` under `KENSHI_PATH` boot to the spinner-only

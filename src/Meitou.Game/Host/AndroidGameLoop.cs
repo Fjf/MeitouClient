@@ -323,6 +323,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         while (!_quit && !surface.IsClosed)
         {
             TouchInputAdapter.Advance(host);
+            ImeInputAdapter.Advance(host);   // the soft keyboard's text in, the edit focus out (docs/android-port.md "Soft keyboard")
             double now = _clock.Elapsed.TotalSeconds, dt = Math.Min(now - last, 0.25);
             last = now;
 

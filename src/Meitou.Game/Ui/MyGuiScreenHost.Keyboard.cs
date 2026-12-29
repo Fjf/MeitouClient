@@ -206,6 +206,13 @@ public sealed partial class MyGuiScreenHost
         return true;
     }
 
+    /// <summary>
+    /// The focused box's modes as a soft keyboard's hints (MyGUI's box modes: <c>MultiLine</c>, <c>Password</c>, and <c>ReadOnly</c>,
+    /// which keeps the caret but takes no typed text); null without an edit focus (<see cref="Host.Input.ImeInputAdapter"/>).
+    /// </summary>
+    public (bool MultiLine, bool Password, bool ReadOnly)? EditHints =>
+        _edit is null ? null : (_edit.MultiLine, _edit.Password, _edit.ReadOnly);
+
     #endregion
 
     #region Focus and buttons

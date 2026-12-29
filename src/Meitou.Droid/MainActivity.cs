@@ -38,7 +38,8 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     AndroidRenderLoop? _loop;
 
     /// <summary>
-    /// Sets up the window (keep-screen-on over the full-screen theme) and the one SurfaceView whose holder the Activity watches.
+    /// Sets up the window (keep-screen-on over the full-screen theme) and the one SurfaceView whose holder the Activity watches, with the
+    /// IME's hidden edit field over it (<see cref="SetTextInputContent"/>).
     /// </summary>
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -48,7 +49,7 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
 
         var view = new SurfaceView(this);
         view.Holder!.AddCallback(this);
-        SetContentView(view);
+        SetTextInputContent(view);
     }
 
     /// <summary>
@@ -58,7 +59,10 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     public override void OnWindowFocusChanged(bool hasFocus)
     {
         base.OnWindowFocusChanged(hasFocus);
-        if (hasFocus) GoImmersive();
+        if (!hasFocus) return;
+
+        GoImmersive();
+        RestoreIme();
     }
 
     /// <summary>
@@ -140,10 +144,12 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     }
 
     /// <summary>
-    /// And when the Activity itself goes, the same teardown in case the surface callback was skipped.
+    /// And when the Activity itself goes, the same teardown in case the surface callback was skipped, and the IME bridge's unhooking
+    /// (<see cref="ReleaseIme"/>) so the engine's static event does not outlive the UI thread it marshals to.
     /// </summary>
     protected override void OnDestroy()
     {
+        ReleaseIme();
         _loop?.Dispose();
         _loop = null;
         base.OnDestroy();
