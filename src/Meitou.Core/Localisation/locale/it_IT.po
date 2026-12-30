@@ -6887,6 +6887,18 @@ msgstr "ESP resistenza"
 msgid "WALK"
 msgstr "CAMMINA"
 
+msgid "Aim"
+msgstr "Mira"
+
+msgid "Quicksave"
+msgstr "Salvataggio rapido"
+
+msgid "Quickload"
+msgstr "Caricamento rapido"
+
+msgid "Rest"
+msgstr "Riposo"
+
 msgid "Map"
 msgstr "Mappa"
 

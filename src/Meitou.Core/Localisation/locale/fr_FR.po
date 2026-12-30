@@ -6887,6 +6887,18 @@ msgstr "EXP d'endurance"
 msgid "WALK"
 msgstr "MARCHER"
 
+msgid "Aim"
+msgstr "Viser"
+
+msgid "Quicksave"
+msgstr "Sauvegarde rapide"
+
+msgid "Quickload"
+msgstr "Chargement rapide"
+
+msgid "Rest"
+msgstr "Repos"
+
 msgid "Map"
 msgstr "Carte"
 

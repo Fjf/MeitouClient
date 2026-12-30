@@ -7714,6 +7714,15 @@ msgstr "韧性经验"
 msgid "WALK"
 msgstr "行走"
 
+msgid "Aim"
+msgstr "瞄准"
+
+msgid "Quicksave"
+msgstr "快速存档"
+
+msgid "Quickload"
+msgstr "快速读档"
+
 msgid "Katana"
 msgstr "武士刀饰"
 

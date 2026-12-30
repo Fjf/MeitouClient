@@ -6884,6 +6884,18 @@ msgstr "강인함 XP"
 msgid "WALK"
 msgstr "걷기"
 
+msgid "Aim"
+msgstr "조준"
+
+msgid "Quicksave"
+msgstr "빠른 저장"
+
+msgid "Quickload"
+msgstr "빠른 불러오기"
+
+msgid "Rest"
+msgstr "휴식"
+
 msgid "Map"
 msgstr "지도"
 

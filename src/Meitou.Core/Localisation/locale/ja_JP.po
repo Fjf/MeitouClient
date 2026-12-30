@@ -6884,6 +6884,18 @@ msgstr "打たれ強さXP"
 msgid "WALK"
 msgstr "歩行"
 
+msgid "Aim"
+msgstr "照準"
+
+msgid "Quicksave"
+msgstr "クイックセーブ"
+
+msgid "Quickload"
+msgstr "クイックロード"
+
+msgid "Rest"
+msgstr "休息"
+
 msgid "Map"
 msgstr "地図"
 

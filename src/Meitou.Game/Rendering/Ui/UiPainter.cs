@@ -47,7 +47,7 @@ public sealed partial class UiPainter : IDisposable
     /// <summary>
     /// The type of a control drawn as the phone cluster's round button: a disc and its rim in the control's own state colours (brighter fill and
     /// rim while selected or hovered, never a bar), its caption centred over it, and an optional <see cref="DiscIconProperty"/> glyph
-    /// (<c>"pan"</c> cross arrows, <c>"select"</c> marquee box) in its text colour.
+    /// (<c>"pan"</c> cross arrows, <c>"select"</c> marquee box, <c>"cog"</c> menu wheel) in its text colour.
     /// </summary>
     internal const string MobileDiscType = "MobileDisc", DiscIconProperty = "DiscIcon";
 
@@ -717,8 +717,8 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
-    /// The mode glyph inside a cluster disc, in the control's text colour: <c>"pan"</c> cross arrows, <c>"select"</c> the marquee box of the
-    /// game's own selection drag.
+    /// The mode glyph inside a cluster disc, in the control's text colour: <c>"pan"</c> cross arrows, <c>"cog"</c> the menu wheel, <c>"select"</c>
+    /// the marquee box of the game's own selection drag.
     /// </summary>
     void PaintDiscIcon(string icon, Vector2 centre, float radius, float rim, UiControl c)
     {
@@ -739,11 +739,40 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (icon == "cog")
+        {
+            PaintCog(centre, radius, ink);
+            return;
+        }
+
         float half = radius * 0.5f, thickness = rim * 0.8f;
         _overlay.Rect(centre.X - half, centre.Y - half, centre.X + half, centre.Y - half + thickness, ink);
         _overlay.Rect(centre.X - half, centre.Y + half - thickness, centre.X + half, centre.Y + half, ink);
         _overlay.Rect(centre.X - half, centre.Y - half, centre.X - half + thickness, centre.Y + half, ink);
         _overlay.Rect(centre.X + half - thickness, centre.Y - half, centre.X + half, centre.Y + half, ink);
+    }
+
+    /// <summary>
+    /// The menu wheel inside a cluster disc: eight teeth about a ring, open at the middle so the disc's fill shows as the hub.
+    /// </summary>
+    void PaintCog(Vector2 centre, float radius, Vector4 ink)
+    {
+        const int ringSteps = 16, teeth = 8;
+        float ringIn = radius * 0.34f, ringOut = radius * 0.6f, toothOut = radius * 0.8f;
+        for (int i = 0; i < ringSteps; i++)
+        {
+            float a0 = i * MathF.Tau / ringSteps, a1 = (i + 1) * MathF.Tau / ringSteps;
+            _overlay.Triangle(centre + ringIn * Unit(a0), centre + ringOut * Unit(a0), centre + ringOut * Unit(a1), ink);
+            _overlay.Triangle(centre + ringIn * Unit(a0), centre + ringOut * Unit(a1), centre + ringIn * Unit(a1), ink);
+        }
+
+        float wide = MathF.Tau / (2 * teeth) * 0.9f, near = wide * 0.55f;
+        for (int t = 0; t < teeth; t++)
+        {
+            float a = t * MathF.Tau / teeth;
+            _overlay.Triangle(centre + ringOut * Unit(a - wide), centre + toothOut * Unit(a - near), centre + toothOut * Unit(a + near), ink);
+            _overlay.Triangle(centre + ringOut * Unit(a - wide), centre + toothOut * Unit(a + near), centre + ringOut * Unit(a + wide), ink);
+        }
     }
 
     /// <summary>

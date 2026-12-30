@@ -6887,6 +6887,18 @@ msgstr "EXP de resistencia"
 msgid "WALK"
 msgstr "CAMINAR"
 
+msgid "Aim"
+msgstr "Puntería"
+
+msgid "Quicksave"
+msgstr "Guardado rápido"
+
+msgid "Quickload"
+msgstr "Carga rápida"
+
+msgid "Rest"
+msgstr "Descansar"
+
 msgid "Map"
 msgstr "Mapa"
 

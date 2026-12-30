@@ -6881,6 +6881,18 @@ msgstr "Zähigkeit-EP"
 msgid "WALK"
 msgstr "GEHEN"
 
+msgid "Aim"
+msgstr "Zielen"
+
+msgid "Quicksave"
+msgstr "Schnellspeichern"
+
+msgid "Quickload"
+msgstr "Schnellladen"
+
+msgid "Rest"
+msgstr "Ausruhen"
+
 msgid "Map"
 msgstr "Karte"
 

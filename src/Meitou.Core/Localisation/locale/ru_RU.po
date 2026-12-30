@@ -6890,6 +6890,18 @@ msgstr "Опыт крепости"
 msgid "WALK"
 msgstr "ШАГ"
 
+msgid "Aim"
+msgstr "Прицел"
+
+msgid "Quicksave"
+msgstr "Быстрое сохранение"
+
+msgid "Quickload"
+msgstr "Быстрая загрузка"
+
+msgid "Rest"
+msgstr "Отдых"
+
 msgid "Map"
 msgstr "Карта"
 

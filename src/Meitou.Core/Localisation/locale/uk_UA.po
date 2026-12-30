@@ -6868,6 +6868,18 @@ msgstr "Досвід витривалості"
 msgid "WALK"
 msgstr "КРОК"
 
+msgid "Aim"
+msgstr "Приціл"
+
+msgid "Quicksave"
+msgstr "Швидке збереження"
+
+msgid "Quickload"
+msgstr "Швидке завантаження"
+
+msgid "Rest"
+msgstr "Відпочинок"
+
 msgid "Map"
 msgstr "Карта"
 

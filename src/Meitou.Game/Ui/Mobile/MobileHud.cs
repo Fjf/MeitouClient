@@ -1,16 +1,18 @@
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Ui.Mobile;
 
 /// <summary>
-/// The phone's corner cluster (docs/android-port.md "Mobile HUD"): two round buttons low at the left that toggle the player's stats popup and the
-/// actions popup, and a third low at the right that toggles what a world drag does through <see cref="MobileControls"/>. Each popup opens anchored
-/// at the bottom-left, above its button, never in the desktop's corners; both open at once sit side by side, the actions popup right of the stats
-/// one. Their content is what the HUD's bindings already hold this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the panels' own
-/// layout widgets stay hidden while the flag runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size whatever the
-/// window does; the geometry is base pixels times the scale.
+/// The phone's corner cluster (docs/android-port.md "Mobile HUD"): a cog button at the top left toggles the menu drawer (the saves, build, the
+/// floors, help, the settings, the windows and the pause menu) grown down and right from it; a plate at the top right always shows the clock and
+/// money, the speed steps and the drag-mode switch; two buttons at the bottom left toggle the stats popup and the orders popup, which render
+/// anchored at the bottom-left and grow up from the buttons, never in the desktop's corners. Their content is what the HUD's bindings already hold
+/// this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the layout widgets of the panels they replace stay hidden while the flag
+/// runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size whatever the window does; the geometry is base pixels
+/// times the scale.
 /// </summary>
 static class MobileHud
 {
@@ -20,17 +22,31 @@ static class MobileHud
     internal const string ActionPrefix = "mobile:";
 
     /// <summary>
-    /// The left panel of the desktop that the stats popup replaces, by layout name (the information panel's extending part goes with it).
+    /// The start of an order tile's action, the order's name following; the same string the orders panel binds its own toggles to.
     /// </summary>
-    static readonly string[] HiddenLeftPanels = ["InformationPanel", "ExtendingPanel", "MedicalPanel", "BountyPanel"];
-
-    const float Margin = 12, Disc = 60, Gap = 10, Pad = 14, ColumnGap = 12, ButtonSize = 56, ButtonGap = 6;
-    const float StatsLabel = 100, StatsBar = 112, StatsValue = 46, StatsRowPitch = 15;
-    const int DiscTextPixels = 22, ButtonTextPixels = 20, NameTextPixels = 26, RowTextPixels = 20, ValueTextPixels = 18, HeaderTextPixels = 22;
+    const string OrderAction = "meitou:order.";
 
     /// <summary>
-    /// The panel of the faithful HUD at the screen's bottom right, and the information group's at the left, are laid out but not shown: the popups
-    /// carry their content. The squad bar keeps its place unless the cluster sits where it lies, which it then clears.
+    /// The panels of the desktop that the phone's cluster replaces, by layout name (the information panel's extending part goes with it, and the
+    /// clock, money, floor and speed panels whose content the time element and the drawer carry).
+    /// </summary>
+    static readonly string[] HiddenPanels =
+    [
+        "InformationPanel", "ExtendingPanel", "MedicalPanel", "BountyPanel", "TimeMoneyPanel", "FloorPanel", "SpeedButtonsPanel",
+    ];
+
+    const float Margin = 12, Disc = 60, Gap = 10, Pad = 14, ColumnGap = 12, ButtonSize = 56, ButtonGap = 6;
+    const float DrawerTileW = 84, DrawerTileH = 54;
+    const int DrawerColumns = 3;
+    const float StatsLabel = 100, StatsBar = 112, StatsValue = 46, StatsRowPitch = 15;
+
+    const int DiscTextPixels = 22, ButtonTextPixels = 20, DrawerTextPixels = 18, NameTextPixels = 26, RowTextPixels = 20;
+    const int ValueTextPixels = 18, HeaderTextPixels = 22;
+
+    /// <summary>
+    /// The panel of the faithful HUD at the screen's bottom right, and the information group's and the time, floor and speed panels at the left,
+    /// are laid out but not shown: the cluster carries their content. The squad bar keeps its place unless the cluster sits where it lies, which
+    /// it then clears.
     /// </summary>
     internal static void BindHud(PlayerInterface player, UiBindings b)
     {
@@ -42,7 +58,7 @@ static class MobileHud
             {
                 var at = panel.Position.RelativeTo(screen, panel.RealPosition);
                 if (at.Y + at.Height >= player.Height / 2f &&
-                    (at.X >= player.Width * PlayerInterface.RightHudPanels || HiddenLeftPanels.Contains(panel.Name)))
+                    (at.X >= player.Width * PlayerInterface.RightHudPanels || HiddenPanels.Contains(panel.Name)))
                 {
                     if (panel.Name.Length > 0) b.Hidden.Add(panel.Name);
                     else b.HiddenWidgets.Add(panel);
@@ -58,11 +74,13 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The frame's cluster over the arranged controls: open popups first, the round buttons last so they stay above what they open.
-    /// <paramref name="medical"/> and <paramref name="speedCaptions"/> are what the HUD shows this frame for the two panels' rows and speed steps.
+    /// The frame's cluster over the arranged controls: the popups and the drawer first, the round buttons last so they stay above what they open.
+    /// <paramref name="medical"/>, <paramref name="speedCaptions"/> and <paramref name="ordersLead"/> are what the HUD shows this frame for the
+    /// panels' rows, the speed steps and the order tiles' lit states.
     /// </summary>
     internal static void AddCluster(PlayerInterface player, List<UiControl> controls, UiBindings b,
-        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, IReadOnlyList<string> speedCaptions)
+        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, IReadOnlyList<string> speedCaptions,
+        Simulation.CharacterSnapshot? ordersLead)
     {
         float s = PlayerInterface.MobileUiScale;
         var screen = new UiRect(0, 0, player.Width, player.Height);
@@ -72,9 +90,11 @@ static class MobileHud
         if (player.MobileActionsOpen)
         {
             float x = player.MobileStatsOpen ? (Margin + StatsWidth() + ColumnGap) * s : Margin * s;
-            AddActionsPopup(player, controls, b, speedCaptions, x, bottom, s);
+            AddOrdersPopup(player, controls, b, ordersLead, x, bottom, s);
         }
 
+        AddTimeElement(player, controls, b, speedCaptions, screen, s);
+        if (player.MobileMenuOpen) AddMenuDrawer(player, controls, b, Margin * s, (Margin + Disc + Gap) * s, s);
         AddCornerButtons(player, controls, screen, s);
     }
 
@@ -113,68 +133,123 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The actions popup: the clock and money, the floor arrows, the speed steps and the windows and orders the shortcut buttons open, grown up
-    /// from the actions button (and right of the stats popup when both are open).
+    /// The orders popup: the order toggles the desktop's hotkeys give, lit as the orders panel lights them, grown up from the actions button
+    /// (and right of the stats popup when both are open).
     /// </summary>
-    static void AddActionsPopup(PlayerInterface player, List<UiControl> controls, UiBindings b, IReadOnlyList<string> speedCaptions,
+    static void AddOrdersPopup(PlayerInterface player, List<UiControl> controls, UiBindings b, Simulation.CharacterSnapshot? ordersLead,
         float x, float bottom, float s)
     {
-        float height = ActionsHeight() * s;
+        float height = OrdersHeight() * s;
         var plate = new UiRect(x, bottom - height, ActionsWidth() * s, height);
         controls.Add(Plate("mobile-actions-panel", plate));
-        string ink = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBoxSkin");
 
-        float innerX = plate.X + Pad * s, innerW = plate.Width - 2 * Pad * s;
-        float y = plate.Y + Pad * s;
-        controls.Add(Text("mobile-actions-clock", new(innerX, y, innerW - 38 * s, 12 * s), b.Text.GetValueOrDefault("clock", ""),
-            "Left VCenter", ink, HeaderTextPixels));
-        controls.Add(Text("mobile-actions-money", new(innerX, y + 16 * s, innerW - 38 * s, 12 * s), b.Text.GetValueOrDefault("MoneyAmountText", ""),
-            "Left VCenter", ink, HeaderTextPixels));
-        controls.Add(Arrow("mobile-floor-up", new(innerX + innerW - 34 * s, y, 34 * s, 13 * s), "Kenshi_FloorArrowUpSkin",
-            b.Actions.GetValueOrDefault("FloorArrowUp", "meitou:floor-up")));
-        controls.Add(Arrow("mobile-floor-down", new(innerX + innerW - 34 * s, y + 17 * s, 34 * s, 13 * s), "Kenshi_FloorArrowDownSkin",
-            b.Actions.GetValueOrDefault("FloorArrowDown", "meitou:floor-down")));
-        y += 34 * s;
-
-        for (int i = 0; i < speedCaptions.Count; i++)
-            controls.Add(GameButton($"mobile-speed-{i}", new(innerX + i * (ButtonSize + ButtonGap) * s, y, ButtonSize * s, ButtonSize * s),
-                speedCaptions[i], b.Actions.GetValueOrDefault($"TimeSpeedButton{i + 1}", $"meitou:speed.{i}"), true));
-        y += (ButtonSize + ButtonGap) * s;
-
-        (string Caption, string Action, bool Enabled)[] tiles =
+        (string Caption, string Action, bool Enabled, bool Lit)[] tiles =
         [
-            (Loc.Tr("Inventory"), b.Actions.GetValueOrDefault("ShortcutInventoryButton", "meitou:inventory"), true),
-            (Loc.Tr("Map"), ActionPrefix + "map", true),
-            (Loc.Tr("Squad"), ActionPrefix + "squad", true),
-            (Loc.Tr("Research"), ActionPrefix + "tech", true),
-            (Loc.Tr("Build"), b.Actions.GetValueOrDefault("BuildButton", "meitou:build"), true),
-            (Loc.Tr("Medic"), b.Actions.GetValueOrDefault("OrdersMedicButton", "meitou:medic"), true),
-            (Loc.Tr("Rescue"), b.Actions.GetValueOrDefault("OrdersRescueButton", "meitou:rescue"), true),
-            (Loc.Tr("Help"), b.Actions.GetValueOrDefault("ShortcutHelpButton", "meitou:help"), true),
-            (Loc.Tr("Options"), ActionPrefix + "options", player.OpenOptions is not null),
+            (Loc.Tr("Medic"), b.Actions.GetValueOrDefault("OrdersMedicButton", "meitou:medic"), true, false),
+            (Loc.Tr("Rescue"), b.Actions.GetValueOrDefault("OrdersRescueButton", "meitou:rescue"), true, false),
+            (Loc.Tr("Rest"), ActionPrefix + "rest", true, false),
+            (Loc.Tr("Block"), OrderAction + nameof(CharacterOrders.Block), true, LeadHas(ordersLead, CharacterOrders.Block)),
+            (Loc.Tr("Hold"), OrderAction + nameof(CharacterOrders.Hold), true, LeadHas(ordersLead, CharacterOrders.Hold)),
+            (Loc.Tr("Passive"), OrderAction + nameof(CharacterOrders.Passive), true, LeadHas(ordersLead, CharacterOrders.Passive)),
+            (Loc.Tr("Aim"), OrderAction + nameof(CharacterOrders.Ranged), true, LeadHas(ordersLead, CharacterOrders.Ranged)),
+            (Loc.Tr("Sneak"), OrderAction + nameof(CharacterOrders.Sneak), true, LeadHas(ordersLead, CharacterOrders.Sneak)),
+            (Loc.Tr("Taunt"), OrderAction + nameof(CharacterOrders.Taunt), true, LeadHas(ordersLead, CharacterOrders.Taunt)),
+            (Loc.Tr("Run"), b.Actions.GetValueOrDefault("SpeedArrowRight", "meitou:runspeed.1"), true, false),
+            (Loc.Tr("Select all"), ActionPrefix + "selectall", true, false),
+            (Loc.Tr("Attack move"), ActionPrefix + "attackmove", player.AttackMove, player.MobileAttackMoveArmed),
         ];
+
+        float innerX = plate.X + Pad * s, y = plate.Y + Pad * s;
         for (int i = 0; i < tiles.Length; i++)
             controls.Add(GameButton($"mobile-tile-{i}",
                 new(innerX + i % 4 * (ButtonSize + ButtonGap) * s, y + i / 4 * (ButtonSize + ButtonGap) * s, ButtonSize * s, ButtonSize * s),
-                tiles[i].Caption, tiles[i].Action, tiles[i].Enabled));
+                tiles[i].Caption, tiles[i].Action, tiles[i].Enabled, tiles[i].Lit, wrap: true));
     }
 
     /// <summary>
-    /// The three round buttons: stats and actions stacked at the bottom-left corner, the drag-mode switch at the bottom-right. The mode button
-    /// reads <see cref="MobileControls.Active"/> (unset: selection) and its toggle goes through the same seam.
+    /// The clock and money, the pause and speed steps (the lit one as the HUD lights it) and, right of the plate, the drag-mode switch reading
+    /// <see cref="MobileControls.Active"/> (unset: selection) whose toggle goes through the same seam. The element sits at the top right corner,
+    /// always shown.
+    /// </summary>
+    static void AddTimeElement(PlayerInterface player, List<UiControl> controls, UiBindings b, IReadOnlyList<string> speedCaptions,
+        UiRect screen, float s)
+    {
+        float plateW = ActionsWidth() * s, d = Disc * s, m = Margin * s;
+        var plate = new UiRect(screen.Width - m - d - Gap * s - plateW, m, plateW, TimeHeight() * s);
+        controls.Add(Plate("mobile-time-panel", plate));
+        string ink = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBoxSkin");
+
+        float innerX = plate.X + Pad * s, innerW = plate.Width - 2 * Pad * s;
+        controls.Add(Text("mobile-time-clock", new(innerX, plate.Y + Pad * s, innerW, 12 * s), b.Text.GetValueOrDefault("clock", ""),
+            "Left VCenter", ink, HeaderTextPixels));
+        controls.Add(Text("mobile-time-money", new(innerX, plate.Y + (Pad + 16) * s, innerW, 12 * s),
+            b.Text.GetValueOrDefault("MoneyAmountText", ""), "Left VCenter", ink, HeaderTextPixels));
+
+        float y = plate.Y + (Pad + 34) * s;
+        for (int i = 0; i < speedCaptions.Count; i++)
+            controls.Add(GameButton($"mobile-speed-{i}", new(innerX + i * (ButtonSize + ButtonGap) * s, y, ButtonSize * s, ButtonSize * s),
+                speedCaptions[i], b.Actions.GetValueOrDefault($"TimeSpeedButton{i + 1}", $"meitou:speed.{i}"), true));
+
+        bool pan = MobileControls.Active?.DragPansCamera ?? false;
+        controls.Add(Round("mobile-dragmode", ActionPrefix + "dragmode", "", new(screen.Width - m - d, m, d, d), pan, pan ? "pan" : "select"));
+    }
+
+    /// <summary>
+    /// The menu drawer: the saves, build, the floors, help, the settings (the server's own shown only while a server connection offers it; the
+    /// settings window is where that server's world settings are edited) and the pause menu, then the windows the desktop's shortcuts open,
+    /// grown down and right from the cog button.
+    /// </summary>
+    static void AddMenuDrawer(PlayerInterface player, List<UiControl> controls, UiBindings b, float x, float y, float s)
+    {
+        var tiles = new List<(string Caption, string Action, string Skin, bool Enabled)>
+        {
+            (Loc.Tr("Quicksave"), ActionPrefix + "quicksave", "", true),
+            (Loc.Tr("Quickload"), ActionPrefix + "quickload", "", true),
+            (Loc.Tr("Build"), b.Actions.GetValueOrDefault("BuildButton", "meitou:build"), "", true),
+            ("", b.Actions.GetValueOrDefault("FloorArrowUp", "meitou:floor-up"), "Kenshi_FloorArrowUpSkin", true),
+            ("", b.Actions.GetValueOrDefault("FloorArrowDown", "meitou:floor-down"), "Kenshi_FloorArrowDownSkin", true),
+            (Loc.Tr("Help"), b.Actions.GetValueOrDefault("ShortcutHelpButton", "meitou:help"), "", true),
+        };
+        if (player.HostMenu.Offered) tiles.Add((Loc.Tr("Server"), ActionPrefix + "options", "", player.OpenOptions is not null));
+        tiles.Add((Loc.Tr("Options"), ActionPrefix + "options", "", player.OpenOptions is not null));
+        tiles.Add((Loc.Tr("Menu"), ActionPrefix + "menu", "", true));
+        tiles.Add((Loc.Tr("Inventory"), b.Actions.GetValueOrDefault("ShortcutInventoryButton", "meitou:inventory"), "", true));
+        tiles.Add((Loc.Tr("Map"), ActionPrefix + "map", "", true));
+        tiles.Add((Loc.Tr("Squad"), ActionPrefix + "squad", "", true));
+        tiles.Add((Loc.Tr("Research"), ActionPrefix + "tech", "", true));
+
+        int rows = (tiles.Count + DrawerColumns - 1) / DrawerColumns;
+        var plate = new UiRect(x, y, DrawerWidth() * s, (2 * Pad + rows * DrawerTileH + (rows - 1) * ButtonGap) * s);
+        controls.Add(Plate("mobile-menu-drawer", plate));
+
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var at = new UiRect(plate.X + (Pad + i % DrawerColumns * (DrawerTileW + ButtonGap)) * s,
+                plate.Y + (Pad + i / DrawerColumns * (DrawerTileH + ButtonGap)) * s, DrawerTileW * s, DrawerTileH * s);
+            controls.Add(tiles[i].Skin.Length > 0
+                ? Arrow($"mobile-drawer-{i}", at, tiles[i].Skin, tiles[i].Action)
+                : GameButton($"mobile-drawer-{i}", at, tiles[i].Caption, tiles[i].Action, tiles[i].Enabled,
+                    pixels: DrawerTextPixels, wrap: true));
+        }
+    }
+
+    /// <summary>
+    /// The round buttons: the menu's cog at the top left above its drawer, the stats and actions buttons stacked at the bottom-left corner.
     /// </summary>
     static void AddCornerButtons(PlayerInterface player, List<UiControl> controls, UiRect screen, float s)
     {
         float d = Disc * s, m = Margin * s, gap = Gap * s;
+        controls.Add(Round("mobile-menu", ActionPrefix + "drawer", "", new(m, m, d, d), player.MobileMenuOpen, "cog"));
         controls.Add(Round("mobile-stats", ActionPrefix + "stats", Loc.Tr("Stats"), new(m, screen.Height - m - d, d, d), player.MobileStatsOpen,
             null));
         controls.Add(Round("mobile-actions", ActionPrefix + "actions", Loc.Tr("Actions"), new(m, screen.Height - m - d - gap - d, d, d),
             player.MobileActionsOpen, null));
-
-        bool pan = MobileControls.Active?.DragPansCamera ?? false;
-        controls.Add(Round("mobile-dragmode", ActionPrefix + "dragmode", "", new(screen.Width - m - d, screen.Height - m - d, d, d), pan,
-            pan ? "pan" : "select"));
     }
+
+    /// <summary>
+    /// Whether <paramref name="lead"/> holds <paramref name="order"/>: the orders panel lights its own toggle just this way.
+    /// </summary>
+    static bool LeadHas(Simulation.CharacterSnapshot? lead, CharacterOrders order) => lead is { } held && (held.Orders & order) != 0;
 
     /// <summary>
     /// A medical row's bar, layered as the panel's own: hurt red to its share, bandage yellow over it, the green (or a robot's gauge) over that,
@@ -210,14 +285,24 @@ static class MobileHud
     static float StatsWidth() => 2 * Pad + StatsLabel + StatsBar + StatsValue + 3 * 6;
 
     /// <summary>
-    /// The actions popup's width in base pixels: four buttons and the padding.
+    /// The width of the orders popup and the time plate in base pixels: four buttons and the padding.
     /// </summary>
     static float ActionsWidth() => 2 * Pad + 4 * ButtonSize + 3 * ButtonGap;
 
     /// <summary>
-    /// The actions popup's height in base pixels: padding, the clock and money header, the speed row and three rows of tiles.
+    /// The orders popup's height in base pixels: padding and three rows of tiles.
     /// </summary>
-    static float ActionsHeight() => 2 * Pad + 34 + 4 * (ButtonSize + ButtonGap);
+    static float OrdersHeight() => 2 * Pad + 3 * ButtonSize + 2 * ButtonGap;
+
+    /// <summary>
+    /// The time plate's height in base pixels: padding, the clock and money header and the speed row.
+    /// </summary>
+    static float TimeHeight() => 2 * Pad + 34 + ButtonSize;
+
+    /// <summary>
+    /// The menu drawer's width in base pixels: three tiles and the padding.
+    /// </summary>
+    static float DrawerWidth() => 2 * Pad + DrawerColumns * DrawerTileW + (DrawerColumns - 1) * ButtonGap;
 
     /// <summary>
     /// A panel's plate in the game's floating art; it takes the presses over its own area, so the world under an open popup does not.
@@ -235,12 +320,22 @@ static class MobileHud
             Vector4.Zero, Pickable: false);
 
     /// <summary>
-    /// A button in the game's own art; its caption is the tile's word (already translated) at the cluster's text size.
+    /// A button in the game's own art; its caption is the tile's word (already translated) at <paramref name="pixels"/>, wrapped when it is
+    /// <paramref name="wrap"/>'s two words, and drawn lit when <paramref name="lit"/>.
     /// </summary>
-    static UiControl GameButton(string name, UiRect at, string caption, string action, bool enabled) =>
-        new(name, "Button", at, caption, action, "Kenshi_Button1Skin", enabled,
-            new Dictionary<string, string> { ["TextAlign"] = "Center VCenter", ["FontPixels"] = ButtonTextPixels.ToString() },
-            Vector4.Zero, Pickable: true);
+    static UiControl GameButton(string name, UiRect at, string caption, string action, bool enabled, bool lit = false,
+        int pixels = ButtonTextPixels, bool wrap = false)
+    {
+        var properties = new Dictionary<string, string>
+        {
+            ["TextAlign"] = "Center VCenter",
+            ["FontPixels"] = pixels.ToString(),
+        };
+        if (wrap) properties["WordWrap"] = "true";
+        if (lit) properties["Checked"] = "true";
+
+        return new(name, "Button", at, caption, action, "Kenshi_Button1Skin", enabled, properties, Vector4.Zero, Pickable: true);
+    }
 
     /// <summary>
     /// A floor arrow in the game's own art (the settings' canvas and the HUD's layout share these skins).
@@ -250,7 +345,7 @@ static class MobileHud
 
     /// <summary>
     /// One round cluster button: the painter draws its disc and rim (<see cref="UiPainter.MobileDiscType"/>), brightening fill and rim while open;
-    /// <paramref name="icon"/>, when the button shows a mode instead of a word, names the drawn glyph.
+    /// <paramref name="icon"/>, when the button shows a mode or a glyph instead of a word, names the drawn glyph.
     /// </summary>
     static UiControl Round(string name, string action, string caption, UiRect at, bool on, string? icon)
     {

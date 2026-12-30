@@ -91,6 +91,11 @@ sealed partial class PlayerInterface
     internal bool MobileActionsOpen;
 
     /// <summary>
+    /// The phone's menu drawer is open under its top-left cog (<see cref="Ui.Mobile.MobileHud"/>).
+    /// </summary>
+    internal bool MobileMenuOpen;
+
+    /// <summary>
     /// The game HUD is hidden while the Settings window is docked on the Graphics tab so the live world shows unobstructed.
     /// </summary>
     internal bool HideHudForSettings;
@@ -102,6 +107,17 @@ sealed partial class PlayerInterface
     /// Opens the settings menu (set by <see cref="Host.SettingsLink"/>; used by Escape in Meitou mode).
     /// </summary>
     internal Action? OpenOptions;
+
+    /// <summary>
+    /// Asks the host to write the quicksave now (set by <see cref="Host.PlayerInterfaceServices"/>; the phone's Quicksave tile, on a local game).
+    /// </summary>
+    internal Action? RequestQuickSave;
+
+    /// <summary>
+    /// Asks the host to load the quicksave now (set by <see cref="Host.PlayerInterfaceServices"/>; run by the phone's Quickload tile's
+    /// confirmation, as the quickload key's does).
+    /// </summary>
+    internal Action? RequestQuickLoad;
 
     /// <summary>
     /// Closes the settings menu when Esc runs close-all.
@@ -1394,7 +1410,7 @@ sealed partial class PlayerInterface
     /// </summary>
     readonly record struct UiBaseKey(WorldSnapshot Snapshot, Vector2 Mouse, int Width, int Height, UiMode Mode, GameLanguage Language,
         int Input, int Town, int? Tutorial, double Speed, bool Paused, bool Hud, bool Ctrl, bool Alt, bool ShotWithoutMenus,
-        bool MobileStats, bool MobileActions, bool MobilePanMode);
+        bool MobileStats, bool MobileActions, bool MobilePanMode, bool MobileMenu, bool MobileAttackMove);
 
     /// <summary>
     /// Whether the pointer lay over a <see cref="UiOverlayLayer.Popup"/> mod overlay control in the last <see cref="ArrangeUi"/> frame.
@@ -1562,15 +1578,16 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The phone's corner cluster over the classic HUD's controls (<see cref="Ui.Mobile.MobileHud"/>): its popups show what this frame's bindings
-    /// hold — the medical rows the panel itself lists and the speed steps' own captions, the pause button marked as the HUD marks it (bars, not a
-    /// word). Runs only with <see cref="MobileUi"/>; the desktop arrangement never gains a control from it.
+    /// hold — the medical rows the panel itself lists, the speed steps' own captions, the pause button marked as the HUD marks it (bars, not a
+    /// word) and the order toggles lit as the orders panel lights them. Runs only with <see cref="MobileUi"/>; the desktop arrangement never gains
+    /// a control from it.
     /// </summary>
     void AddMobileCluster(List<UiControl> controls, UiBindings b)
     {
         var speedCaptions = new string[SpeedButtons];
         speedCaptions[0] = "II";
         for (int i = 1; i < SpeedButtons; i++) speedCaptions[i] = $"{ButtonSpeed(i):0.#}x";
-        Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, speedCaptions);
+        Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, speedCaptions, Selected().FirstOrDefault() ?? Lead());
     }
 
     /// <summary>
@@ -1825,7 +1842,7 @@ sealed partial class PlayerInterface
     /// </summary>
     UiBaseKey BaseKey(bool hud) => new(Session.CurrentSnapshot, Mouse, Width, Height, UiMode, Loc.Language, UiInput, TownPanel.ShownTown,
         TutorialWindow.TutorialShown, Session.Simulation.Speed, Session.Simulation.IsPaused, hud, CtrlHeld, AltHeld, FeedbackPanel.ShotWithoutMenus,
-        MobileStatsOpen, MobileActionsOpen, Ui.Mobile.MobileControls.Active?.DragPansCamera ?? false);
+        MobileStatsOpen, MobileActionsOpen, Ui.Mobile.MobileControls.Active?.DragPansCamera ?? false, MobileMenuOpen, MobileAttackMoveArmed);
 
     /// <summary>
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
@@ -1985,8 +2002,9 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A click on one of the phone cluster's own buttons (<see cref="Ui.Mobile.MobileHud"/>): its toggles and the overview tabs its tiles open.
-    /// The tiles that reuse a HUD action (inventory, speed, orders, build, help, the floor) never reach here; they run as the layout's buttons do.
+    /// A click on one of the phone cluster's own buttons (<see cref="Ui.Mobile.MobileHud"/>): its toggles, the drawer's saves and pause menu, and
+    /// the overview tabs and orders its tiles open. The tiles that reuse a HUD action (inventory, speed, orders, build, help, the floor) never
+    /// reach here; they run as the layout's buttons do.
     /// </summary>
     void MobileHudPress(UiControl c)
     {
@@ -1995,12 +2013,29 @@ sealed partial class PlayerInterface
         {
             case "stats": MobileStatsOpen = !MobileStatsOpen; break;
             case "actions": MobileActionsOpen = !MobileActionsOpen; break;
+            case "drawer": MobileMenuOpen = !MobileMenuOpen; break;
             case "dragmode": Ui.Mobile.MobileControls.Active?.ToggleDragMode(); break;
+            case "quicksave": QuickSaveTile(); break;
+            case "quickload": if (Frontend.CanUseLocalSaves()) Frontend.QuickLoad(() => RequestQuickLoad?.Invoke()); break;
+            case "menu": EscapeKey(); break;
             case "map": ToggleOverviewTab(0); break;
             case "squad": ToggleOverviewTab(4); break;
             case "tech": ToggleOverviewTab(2); break;
             case "options": OpenOptions?.Invoke(); break;
+            case "rest": Say(new Simulation.FirstAid.RestOrder(SelectedIds()) { Tick = Session.CommandTick }); break;
+            case "selectall": Select(ActiveSquadMembers(), false); break;
+            case "attackmove": MobileAttackMoveArmed = !MobileAttackMoveArmed; break;
         }
+    }
+
+    /// <summary>
+    /// The drawer's Quicksave tile: the quicksave key's own path (<see cref="Host.Input.HostInput"/>'s save action) — the local write on a local
+    /// game, the host menu's save and its notice otherwise.
+    /// </summary>
+    void QuickSaveTile()
+    {
+        if (Frontend.CanUseLocalSaves()) RequestQuickSave?.Invoke();
+        else HostMenu.StepQuickSave(true);
     }
 
     /// <summary>

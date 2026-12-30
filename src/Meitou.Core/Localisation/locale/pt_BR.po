@@ -7314,6 +7314,15 @@ msgstr "XP de resistência"
 msgid "WALK"
 msgstr "ANDAR"
 
+msgid "Aim"
+msgstr "Mira"
+
+msgid "Quicksave"
+msgstr "Salvar rápido"
+
+msgid "Quickload"
+msgstr "Carregar rápido"
+
 msgid "Map"
 msgstr "Mapa"
 

@@ -923,6 +923,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public bool AttackMove { get; set; } = true;
 
+    /// <summary>
+    /// The phone's Attack move tile armed (<see cref="Ui.Mobile.MobileHud"/>; only ever set with <see cref="MobileUi"/>): a tap on open ground
+    /// then orders the attack move the desktop's Attack move key held plus a right click orders.
+    /// </summary>
+    internal bool MobileAttackMoveArmed;
+
     #endregion
 
     #region Messages
@@ -1915,6 +1921,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             && Ray(p) is { } pingRay && Picking.MoveHit(pingRay.Origin, pingRay.Direction) is { } pingHit)
         {
             TacticalPings.BeginDrag(p, pingHit);
+            return true;
+        }
+
+        // The phone's Attack move tile, armed and the option on (as the desktop's AttackMoveHeld gates it): a tap on open ground orders the attack
+        // move, the desktop's Attack-move key plus a right click's order (its PickedRightDown tail: the move and its marker, steering no). Under the
+        // tap anything but open ground selects as without it.
+        if (MobileAttackMoveArmed && AttackMove && Picking.PickAt(p).Kind is WorldPicking.Picked.None && Ray(p) is { } attackRay &&
+            Picking.MoveHit(attackRay.Origin, attackRay.Direction) is { } attackHit)
+        {
+            Move(attackHit, queued: false, attack: true);
+            MoveMarker.PlaceMarker(attackHit, attack: true);
             return true;
         }
 
