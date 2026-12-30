@@ -629,22 +629,21 @@ public sealed class TouchInputAdapter
     /// on a tap's release over them, a tap outside closing it (<see cref="Ui.ContextMenuWindow.ContextMenuRelease"/>). True when a menu opened;
     /// false when the point has none and the hold keeps its meaning as a right-click.
     /// </summary>
-    bool ContextMenuOpened(Vector2 at)
-    {
-        // TEMP DIAG (punch-list run) — remove.
-        var r = _host.Player is { } player && !_host.Transitions.Covered && player.TryOpenSharedContextMenu(at, ctrl: false, alt: false);
-        Console.WriteLine($"ctxdiag opened={r} at=({at.X:0},{at.Y:0}) player={_host.Player is not null} covered={_host.Transitions.Covered}");
-        return r;
-    }
+    bool ContextMenuOpened(Vector2 at) =>
+        _host.Player is { } player && !_host.Transitions.Covered && player.TryOpenSharedContextMenu(at, ctrl: false, alt: false);
 
     /// <summary>
     /// A world tap with the squad selected over open ground: a plain Move order to the point under the finger, the phone's tap = walk (what a
     /// desktop right click on the ground orders). The tap keeps its click cycle when anything but open ground is under it (a character, a building,
-    /// an item) or when nobody is selected, so inspection and selection behave as without it. Returns whether it ordered.
+    /// an item) or when nobody is selected, so inspection and selection behave as without it. While a context menu stands open the tap is the
+    /// menu's (a row acts, elsewhere the tap closes it, <see cref="Ui.ContextMenuWindow.ContextMenuRelease"/>), as on the desktop where the press
+    /// reaches no order while a menu is open (<see cref="PlayerInterface.MouseDownCore"/>). Returns whether it ordered.
     /// </summary>
     bool WorldTapMoves(Vector2 at)
     {
         if (!_pressWasWorld || _host.Player is not { } player || player.SelectedIds().Count == 0) return false;
+
+        if (player.ContextMenuWindow.ContextMenuOpen) return false;
 
         if (player.Picking.PickAt(at).Kind is not Meitou.Game.Ui.WorldPicking.Picked.None) return false;
         if (player.Ray(at) is not { } ray || player.Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return false;

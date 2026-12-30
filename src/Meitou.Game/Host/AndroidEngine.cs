@@ -40,7 +40,6 @@ public static class AndroidEngine
         {
             UiMode = Meitou.Data.Ui.UiMode.Faithful,   // the faithful loading screen needs only the staged font (M2)
             NoPrecompile = true,                      // JIT warm-up is heavy under emulation and waits for code mods (M2b decides it)
-            ControlPort = 48410,                      // TEMP-QA: the agent socket for the emulator punch-list (adb forward), not for commit
         };
         var world = new Rendering.Frame.WorldOptions { Width = (int)size.X, Height = (int)size.Y, SizeGiven = true };
 

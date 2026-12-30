@@ -1227,7 +1227,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// A mouse button let go while the menu is open (<c>FUN_1407a7f10</c>, <c>FUN_1407ac8c0</c>): a verb row under the cursor gives its order,
     /// whichever button it is (the row's release handler tests none), and the menu closes. The menu opens on the held command button and closes when
     /// that button is let go, so the right release always ends it; a left release over a row acts, elsewhere nothing (the menu stays while the
-    /// command button is held). True when the event was the menu's.
+    /// command button is held). On the phone nothing is held, so a left release elsewhere closes it instead
+    /// (<see cref="PlayerInterface.MobileUi"/>). True when the event was the menu's.
     /// </summary>
     internal bool ContextMenuRelease(MouseButton button, Vector2 p)
     {
@@ -1243,7 +1244,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
         }
 
         if (button != MouseButton.Right)
+        {
+            // The phone has no held command button to let go, so a tap outside the rows takes the menu away: it stands until then, and the
+            // tap is the menu's (docs/android-port.md "Touch").
+            if (player.MobileUi && CloseContextMenu()) return true;
             return false;   // another button's release still ends what its press began (a drag, a window move)
+        }
 
         CloseContextMenu();
         return true;
@@ -1284,13 +1290,14 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// kept on screen. When a verb has a chance, every button keeps the layout's width and the chance shows beside it as "N%", red at 0 to green at
     /// 100 (<c>ContextMenuGUI::show</c>); else the buttons fill the row. The second menu (<see cref="ContextMenu.Beside"/>) has its right edge where
     /// the first's left edge is (<c>FUN_1407a7fe0</c>: the position kept on screen, then its own width taken off, <b>Observed</b>); a menu with no row
-    /// is not shown.
+    /// is not shown. Every rect rides the interface scale (<see cref="PlayerInterface.InterfaceScale"/>), as the painter bakes the rows' captions at
+    /// it: on the phone (<see cref="PlayerInterface.MobileUi"/>) the menu is then finger-sized with its lettering inside it.
     /// </summary>
     internal void AddContextMenu(List<UiControl> controls)
     {
         if (OpenMenu is not { } menu) return;
 
-        float w = MathF.Min(player.Width, MathF.Max(menu.MinimumWidth, player.Width * 0.125f));
+        float w = MathF.Min(player.Width, MathF.Max(menu.MinimumWidth, player.Width * 0.125f) * player.InterfaceScale);
         float x = Math.Clamp(menu.At.X + 12, 0, Math.Max(0, player.Width - w));
         if (menu.Verbs.Count > 0) AddMenuPanel(controls, menu, x, w, "context-", "");
         if (menu.Beside is { Verbs.Count: > 0 } beside) AddMenuPanel(controls, beside, x - w, w, "context-beside-", BesideRow);
@@ -1314,8 +1321,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
     void AddMenuPanel(List<UiControl> controls, ContextMenu menu, float x, float w, string names, string rows)
     {
         // Kenshi_ContextMenu: Root 0.125 x 0.0685 of the screen for the title and one option, the title 47.3 % of that height, an option the rest; in
-        // an option the button at x 0.0208 w 0.7917 and the Value box at x 0.8125 w 0.1875, both y 0.0513 h 0.8974.
-        float full = MathF.Max(64, player.Height * 0.0685185f);
+        // an option the button at x 0.0208 w 0.7917 and the Value box at x 0.8125 w 0.1875, both y 0.0513 h 0.8974. The height rides the interface
+        // scale as <see cref="AddContextMenu"/>'s width does, so one option keeps its proportion at the phone's factor.
+        float full = MathF.Max(64, player.Height * 0.0685185f) * player.InterfaceScale;
         float titleH = full * 0.472973f, optionH = full - titleH;
         int factionSplit = FirstFactionIndex(menu.Verbs);
         float sepGap = factionSplit > 0 ? optionH * FactionSeparatorFraction : 0f;
