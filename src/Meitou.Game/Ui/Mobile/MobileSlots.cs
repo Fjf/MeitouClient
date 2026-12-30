@@ -12,7 +12,8 @@ namespace Meitou.Game.Ui.Mobile;
 /// The phone's bindable hotkey discs (docs/android-port.md "Mobile HUD"): four sets of three slots anchored in the bottom-right corner as a
 /// triangle rather than a row — slots B and C side by side on the bottom edge (C nearest the corner), slot A nestled above between them, and the
 /// set switch's smaller disc at the cluster's top-right, its right edge with C's and its height clear of A's rim and C's badge. A bound disc shows
-/// its action's caption (the desktop keybind list's own label, <see cref="SettingsMenu.ActionLabel"/>; icons come later) and tapping it presses
+/// its action's picture and caption (the desktop keybind list's own label, <see cref="SettingsMenu.ActionLabel"/>, and
+/// <see cref="MobileIcons"/>' picture for it) and tapping it presses
 /// that action's plain key exactly as a desktop key press does (see <see cref="Fire"/>). An empty disc shows "+" and tapping it opens the
 /// picker; a bound disc's small "+" badge reopens the
 /// picker for that slot. The picker lists <see cref="PickerActions"/>; a row rebinds the open slot (tapping its current action again clears it)
@@ -87,7 +88,8 @@ static class MobileSlots
 
     /// <summary>
     /// Adds the triangle and the set switch, a bound slot's badge, and the open picker — called last of the mobile cluster, so its picker sits
-    /// above everything else the phone draws.
+    /// above everything else the phone draws — and decorates the whole cluster with its icons (<see cref="MobileIcons.Decorate"/>, which needs
+    /// the controls the earlier builders added).
     /// </summary>
     internal static void AddSlots(PlayerInterface player, List<UiControl> controls)
     {
@@ -118,20 +120,38 @@ static class MobileSlots
 
         controls.Add(SwitchControl(centreSet, SetDisc * s));
         if (s_editing >= 0) AddPicker(controls, screen, s);
+        MobileIcons.Decorate(controls);
     }
 
     /// <summary>
-    /// One slot's disc: its action's caption, or "+" empty; lit (the active fill) while its picker is open, as the cluster's own popup buttons
-    /// are lit while their popup is open.
+    /// One slot's disc: its action's picture and caption, or "+" empty; lit (the active fill) while its picker is open, as the cluster's own
+    /// popup buttons are lit while their popup is open.
     /// </summary>
     static UiControl SlotControl(int slot, Vector2 centre, float d)
     {
-        var action = Slots[s_set, slot];
         var properties = TextProperties(SlotTextPixels);
         if (s_editing == slot) properties["Checked"] = "true";
+        string caption = "+";
+        if (Slots[s_set, slot] is { } bound)
+        {
+            caption = Loc.Tr(SettingsMenu.ActionLabel(bound));
+            AddIcon(properties, bound);
+        }
 
-        return Round($"mobile-slot-{slot}", action is { } bound ? Loc.Tr(SettingsMenu.ActionLabel(bound)) : "+", ActionPrefix + slot,
+        return Round($"mobile-slot-{slot}", caption, ActionPrefix + slot,
             new(centre.X - d / 2, centre.Y - d / 2, d, d), properties);
+    }
+
+    /// <summary>
+    /// Gives a disc or picker row its action's picture and a two-line caption (<see cref="MobileIcons"/>, and the painter's
+    /// <see cref="UiPainter.MaxTextLinesProperty"/> path); actions without a picture keep the caption alone.
+    /// </summary>
+    static void AddIcon(Dictionary<string, string> properties, InputAction action)
+    {
+        if (MobileIcons.ForResource(action) is not { } icon) return;
+
+        properties[UiPainter.DiscIconProperty] = icon;
+        properties[UiPainter.MaxTextLinesProperty] = "2";
     }
 
     /// <summary>
@@ -183,6 +203,7 @@ static class MobileSlots
         {
             var properties = TextProperties(RowTextPixels);
             if (Slots[s_set, s_editing] == PickerActions[i]) properties["Checked"] = "true";
+            AddIcon(properties, PickerActions[i]);
             controls.Add(new($"mobile-slot-action-{i}", "Button",
                 new(panel.X + pad + (i % 4) * (rowW + rowGap), panel.Y + pad + (i / 4) * (row + rowGap), rowW, row),
                 Loc.Tr(SettingsMenu.ActionLabel(PickerActions[i])), ActionPrefix + "action:" + (int)PickerActions[i], "Kenshi_Button1Skin",

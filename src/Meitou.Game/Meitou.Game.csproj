@@ -104,6 +104,8 @@
     <!-- The Meitou title's wordmark (TitleLogo). -->
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
     <EmbeddedResource Include="../../assets/christmas/Sleigh*.wav" LogicalName="Christmas.%(Filename)%(Extension)" />
+    <!-- The phone HUD's action icons (Ui.Mobile.MobileIcons; game-icons.net art, assets/mobile-icons/LICENSES.md). -->
+    <EmbeddedResource Include="../../assets/mobile-icons/*.png" LogicalName="MobileIcons.%(Filename)%(Extension)" />
     <Content Include="../../assets/christmas/kenshmas/*" Link="Assets/Kenshmas/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../assets/christmas/Sleigh.glb;../../assets/christmas/Tree.glb;
