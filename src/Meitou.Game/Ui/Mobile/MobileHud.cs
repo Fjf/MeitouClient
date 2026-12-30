@@ -76,13 +76,23 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The frame's cluster over the arranged controls: the popups and the drawer first, the round buttons last so they stay above what they open.
-    /// <paramref name="medical"/>, <paramref name="speedCaptions"/> and <paramref name="ordersLead"/> are what the HUD shows this frame for the
-    /// panels' rows, the speed steps and the order tiles' lit states.
+    /// The frame's yielding parts, arranged under the open screens (docs/android-port.md "Mobile HUD"): the time & speed plate, so a faithful
+    /// panel that reaches the top-right corner draws over it and takes the presses there. <paramref name="speedCaptions"/> is what the HUD
+    /// shows this frame for the speed steps.
+    /// </summary>
+    internal static void AddYielding(PlayerInterface player, List<UiControl> controls, UiBindings b, IReadOnlyList<string> speedCaptions)
+    {
+        AddTimeElement(player, controls, b, speedCaptions, new UiRect(0, 0, player.Width, player.Height), PlayerInterface.MobileUiScale);
+    }
+
+    /// <summary>
+    /// The frame's cluster chrome over the arranged controls: the popups and the drawer first, the round buttons last so they stay above
+    /// what they open. The phone's navigation and popups: unlike the time plate and the slot triangle (<see cref="AddYielding"/>) they keep
+    /// the press over open windows. <paramref name="medical"/> and <paramref name="ordersLead"/> are what the HUD shows this frame for the
+    /// panels' rows and the order tiles' lit states.
     /// </summary>
     internal static void AddCluster(PlayerInterface player, List<UiControl> controls, UiBindings b,
-        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, IReadOnlyList<string> speedCaptions,
-        Simulation.CharacterSnapshot? ordersLead)
+        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, Simulation.CharacterSnapshot? ordersLead)
     {
         float s = PlayerInterface.MobileUiScale;
         var screen = new UiRect(0, 0, player.Width, player.Height);
@@ -95,7 +105,6 @@ static class MobileHud
             AddOrdersPopup(player, controls, b, ordersLead, x, bottom, s);
         }
 
-        AddTimeElement(player, controls, b, speedCaptions, screen, s);
         if (player.MobileMenuOpen) AddMenuDrawer(player, controls, b, Margin * s, (Margin + Disc + Gap) * s, s);
         AddCornerButtons(player, controls, screen, s);
     }

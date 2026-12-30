@@ -87,11 +87,11 @@ static class MobileSlots
     #region Controls
 
     /// <summary>
-    /// Adds the triangle and the set switch, a bound slot's badge, and the open picker — called last of the mobile cluster, so its picker sits
-    /// above everything else the phone draws — and decorates the whole cluster with its icons (<see cref="MobileIcons.Decorate"/>, which needs
-    /// the controls the earlier builders added).
+    /// Adds the triangle, the set switch and a bound slot's badge under the open screens (docs/android-port.md "Mobile HUD"): where a faithful
+    /// panel covers them the panel draws over them and takes the press, uncovered they answer the finger. The picker and the whole cluster's
+    /// icons ride over the screens with <see cref="AddChrome"/>.
     /// </summary>
-    internal static void AddSlots(PlayerInterface player, List<UiControl> controls)
+    internal static void AddYielding(PlayerInterface player, List<UiControl> controls)
     {
         float s = PlayerInterface.MobileUiScale;
         float d = SlotDisc * s, gap = SlotGap * s, m = Margin * s;
@@ -119,7 +119,15 @@ static class MobileSlots
         }
 
         controls.Add(SwitchControl(centreSet, SetDisc * s));
-        if (s_editing >= 0) AddPicker(controls, screen, s);
+    }
+
+    /// <summary>
+    /// The open picker over the screens — called last of the phone's chrome, so it sits above everything else the phone draws — and the whole
+    /// cluster's icons (<see cref="MobileIcons.Decorate"/>, which needs the controls the earlier builders added).
+    /// </summary>
+    internal static void AddChrome(PlayerInterface player, List<UiControl> controls)
+    {
+        if (s_editing >= 0) AddPicker(controls, new UiRect(0, 0, player.Width, player.Height), PlayerInterface.MobileUiScale);
         MobileIcons.Decorate(controls);
     }
 

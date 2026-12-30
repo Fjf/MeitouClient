@@ -1353,6 +1353,13 @@ sealed partial class PlayerInterface
     int _messageControlsStart = -1;
 
     /// <summary>
+    /// Index in <see cref="_uiBase"/> where the phone's pre-consuming cluster chrome begins — the controls arranged after the open screens
+    /// (<see cref="AddMobileChrome"/>; -1 when the phone interface arranged none) — the lower bound of <see cref="ClusterAt"/>'s scan: the
+    /// phone's yielding HUD (<see cref="AddMobileYielding"/>) sits under the screens and never pre-consumes.
+    /// </summary>
+    int _mobileChromeStart = -1;
+
+    /// <summary>
     /// Index in the arranged controls list where per-frame top overlays (held item drag, context menu, hover tooltips, inspector) begin,
     /// so <see cref="DrawGameUi"/> paints them above <see cref="HudComposer.DrawOverlayLayer"/>.
     /// </summary>
@@ -1516,13 +1523,23 @@ sealed partial class PlayerInterface
         }
 
         int hudEnd = controls.Count;
+        // The phone's yielding HUD (the time plate and the slot triangle) rides under the screens: a faithful panel that covers them draws
+        // over them and takes the presses there; uncovered they answer through the arrangement's ordinary hit test (docs/android-port.md
+        // "Mobile HUD").
+        if (faithfulHud && MobileUi) AddMobileYielding(controls, b);
         AddScreens(controls, hud);
         if (faithfulHud) InsertControls(controls, hudEnd, HubWindow.BannerControls(controls));
         if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
 
-        // The phone's chrome (drawer, cog, time and corner panels) rides over the screens: arranged after them it is painted
-        // over open windows and, with UiMouseDown's cluster rule, pressed over them too - the drawer is the phone's navigation.
-        if (faithfulHud && MobileUi) AddMobileCluster(controls, b);
+        // The phone's chrome (drawer, cog, corner popups and corner buttons, the roster and the slot picker) rides over the screens:
+        // arranged after them it is painted over open windows and, with UiMouseDown's cluster rule, pressed over them too - the drawer is the
+        // phone's navigation (the cluster's own press priority; the yielding parts above gave theirs up).
+        _mobileChromeStart = -1;
+        if (faithfulHud && MobileUi)
+        {
+            _mobileChromeStart = controls.Count;
+            AddMobileChrome(controls, b);
+        }
 
         if (controls.Count == 0) return controls;
 
@@ -1583,19 +1600,32 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The phone's corner cluster over the classic HUD's controls (<see cref="Ui.Mobile.MobileHud"/>): its popups show what this frame's bindings
-    /// hold — the medical rows the panel itself lists, the order toggles lit as the orders panel lights them, and the speed steps captioned from
-    /// the buttons' own speed table (<see cref="ButtonSpeed"/>, the pause one marked with bars rather than a word). Runs only with
+    /// The phone's HUD parts that yield to the open screens, arranged under them (<see cref="Ui.Mobile.MobileHud"/>'s time and speed plate —
+    /// the steps captioned from the buttons' own speed table (<see cref="ButtonSpeed"/>, the pause one marked with bars rather than a word) —
+    /// and <see cref="Ui.Mobile.MobileSlots"/>'s slot triangle): where a faithful panel covers them it draws over them and takes the press,
+    /// and uncovered they answer through the ordinary hit test (<see cref="ClusterAt"/> never sees them). Runs only with
     /// <see cref="MobileUi"/>; the desktop arrangement never gains a control from it.
     /// </summary>
-    void AddMobileCluster(List<UiControl> controls, UiBindings b)
+    void AddMobileYielding(List<UiControl> controls, UiBindings b)
     {
         var speedCaptions = new string[SpeedButtons];
         speedCaptions[0] = "II";
         for (int i = 1; i < SpeedButtons; i++) speedCaptions[i] = $"{ButtonSpeed(i):0.#}x";
-        Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, speedCaptions, Selected().FirstOrDefault() ?? Lead());
+        Ui.Mobile.MobileHud.AddYielding(this, controls, b, speedCaptions);
+        Ui.Mobile.MobileSlots.AddYielding(this, controls);
+    }
+
+    /// <summary>
+    /// The phone's corner cluster over the classic HUD's controls and the open screens (<see cref="Ui.Mobile.MobileHud"/>): its popups show
+    /// what this frame's bindings hold — the medical rows the panel itself lists and the order toggles lit as the orders panel lights them —
+    /// with the roster, the cog and drawer, the corner discs and the slot picker, and the whole cluster's icons. Runs only with
+    /// <see cref="MobileUi"/>; the desktop arrangement never gains a control from it.
+    /// </summary>
+    void AddMobileChrome(List<UiControl> controls, UiBindings b)
+    {
+        Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, Selected().FirstOrDefault() ?? Lead());
         Ui.Mobile.MobileRoster.AddRoster(this, controls);
-        Ui.Mobile.MobileSlots.AddSlots(this, controls);
+        Ui.Mobile.MobileSlots.AddChrome(this, controls);
     }
 
     /// <summary>
@@ -1644,10 +1674,9 @@ sealed partial class PlayerInterface
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
             int rangeStart = controls.Count;
-            var shown = screen.Controls;
-            // The phone's stats sheet rides its own 0.8 mark, the MarkHudScale pattern: bound and laid out at SheetScale, painted at it too.
-            if (MobileUi && screen.Id == "stats") shown = shown.Select(c => c with { InterfaceScale = StatsWindow.SheetScale }).ToList();
-            controls.AddRange(shown.Where(c => !MeitouMainMenu ||
+            // No per-window scale mark on the phone's stats sheet: it rides the plain interface scale like every other window (the setting's
+            // own fresh-phone 0.8, docs/android-port.md "Mobile HUD").
+            controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
             if (screen.Id == "title" && MeitouMainMenu && !Frontend.ShowCredits) AddTitleMark(controls);
             if (NativeMeitouHud
@@ -2115,10 +2144,12 @@ sealed partial class PlayerInterface
             PressHudControl(notice, p);
             return true;
         }
-        // The phone's cluster is painted over the screens (AddMobileCluster), so it takes the press over them too: the open
+        // The phone's cluster chrome is painted over the screens (AddMobileChrome), so it takes the press over them too: the open
         // drawer's tiles and the cog keep working while a window covers the world, and never die under its panel or a modal's
-        // surroundings (the paint-rect and the pick-rect of a drawn control are the same rect).
-        if (MobileUi && ClusterAt(controls, p) is { } cluster)
+        // surroundings (the paint-rect and the pick-rect of a drawn control are the same rect). The yielding HUD sits under the screens
+        // and is no part of this rule: where a faithful panel covers the time plate or the slot triangle the panel takes the press,
+        // uncovered they answer through the hit test below (docs/android-port.md "Mobile HUD").
+        if (MobileUi && ClusterAt(controls, p, _mobileChromeStart) is { } cluster)
         {
             PressHudControl(cluster, p);
             return true;
@@ -2151,12 +2182,16 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The phone's cluster control (<see cref="Ui.Mobile.MobileHud"/>'s drawer and buttons, the time and corner panels, the roster and the slots:
-    /// the <c>mobile-</c>-named controls arranged last among the HUD's) under <paramref name="p"/>, topmost as painted; null: none there.
+    /// The phone's cluster chrome control (<see cref="Ui.Mobile.MobileHud"/>'s drawer and buttons and the corner panels, the roster and the
+    /// slot picker: the <c>mobile-</c>-named controls arranged after the screens) under <paramref name="p"/>, topmost as painted; null: none
+    /// there. The scan starts at <paramref name="chromeStart"/> (<see cref="_mobileChromeStart"/>): the phone's yielding HUD — the time plate
+    /// and the slot triangle — sits under the screens, never pre-consumes, and answers through <see cref="MyGuiPresentation.HitTest"/>, so a
+    /// faithful panel covering them draws over them and takes the press (docs/android-port.md "Mobile HUD").
     /// </summary>
-    static UiControl? ClusterAt(IReadOnlyList<UiControl> controls, Vector2 p)
+    static UiControl? ClusterAt(IReadOnlyList<UiControl> controls, Vector2 p, int chromeStart)
     {
-        for (int i = controls.Count - 1; i >= 0; i--)
+        if (chromeStart < 0) return null;
+        for (int i = controls.Count - 1; i >= chromeStart; i--)
             if (controls[i].Name.StartsWith("mobile-", StringComparison.Ordinal) && MyGuiPresentation.Hits(controls[i], p.X, p.Y)) return controls[i];
 
         return null;

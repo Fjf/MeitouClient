@@ -40,6 +40,7 @@ public static class AndroidEngine
         {
             UiMode = Meitou.Data.Ui.UiMode.Faithful,   // the faithful loading screen needs only the staged font (M2)
             NoPrecompile = true,                      // JIT warm-up is heavy under emulation and waits for code mods (M2b decides it)
+            ControlPort = 48410,                      // TEMP-QA: the agent socket for the emulator punch-list (adb forward), not for commit
         };
         var world = new Rendering.Frame.WorldOptions { Width = (int)size.X, Height = (int)size.Y, SizeGiven = true };
 
@@ -47,13 +48,15 @@ public static class AndroidEngine
         // loads (the water is made once with its sizes and the clouds fold into the shaders' variants). The tier itself follows after the
         // boot, where the settings reach the renderers (AndroidGameLoop.BootWorld); a saved config keeps the desktop's plain default boot.
         // The frame cap, the camera turn rate and the camera pan rate ride the same fresh-config gate but persist (AndroidGameLoop presents
-        // vsync-locked and waits to the cap; the two camera speeds are the twist feed's and the pan feed's camera degrees per key-second).
+        // vsync-locked and waits to the cap; the two camera speeds are the twist feed's and the pan feed's camera degrees per key-second),
+        // and so does the interface scale (the whole faithful UI at the phone's 0.8, docs/android-port.md "Mobile HUD").
         if (MobileProfile.Applies(config))
         {
             MobileProfile.ApplyStartupKeys(world);
             MobileProfile.ApplyFrameLimit(config);
             MobileProfile.ApplyCameraRotateSpeed(config);
             MobileProfile.ApplyCameraMoveSpeed(config);
+            MobileProfile.ApplyInterfaceScale(config);
         }
         Console.WriteLine($"android   window {world.Width}x{world.Height}, data folder {DataFolder.Root}");
 

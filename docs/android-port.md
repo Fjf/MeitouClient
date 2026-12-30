@@ -155,8 +155,18 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   game window and its options panel take the layout's size times the factor (`AdvancedOptions.BindAdvancedPanels`), the window yielding room to the
   options panel (down to a third of it) where the two scaled no longer stack on a short screen. Plates and their baked captions therefore ride one
   factor: a tap at a visible label presses that button. At scale 1 (every desktop run: only the Android boot sets the flag) every term is today's
-  exactly. The classic HUD keeps its `HudScale` clamp (to 100%): its layout panels stay at their 1080p size, and the phone's own widgets carry their
-  own `UiControl.InterfaceScale` mark and pixel-sized text (`FontPixels`), so the cluster's finger sizes hold whatever the setting is.
+  exactly. The classic HUD keeps its `HudScale` clamp (to 100%): its layout panels stay at their 1080p size, and the phone's own cluster widgets bake
+  their geometry at `MobileUiScale` (a `null` `UiControl.InterfaceScale`: the setting paints none of them) and keep pixel-sized text (`FontPixels`),
+  so the cluster's finger sizes hold whatever the setting is.
+- A fresh phone config starts the **Interface scale setting itself at 80%** (`MobileProfile.ApplyInterfaceScale`, the frame cap's own
+  fresh-config-and-explicit-wins persist; the phone's factor rides on top of it): every window, dialog and title screen the setting paints, and the
+  layout texts and the frame's minimum text size with them, land at 0.8 of what the plain default drew — the user's 2026-12-30 ask after the
+  inventory opened cut off at the screen's edges while the character sheet, painted at 0.8 then, "fits the phone perfectly". The settings menu edits
+  it afterwards and a saved value of one's own always wins (the boot's line: `android   settings: interface scale 0.8 saved for the phone`). Font
+  size stays untouched: it is the text's pixel offset, no multiplier, and every text that follows the interface scale already shrinks with the one
+  key. The corner cluster's own sizes ride no setting (the bullet above): they are finger targets — at the S25's density the 120 px disc is ~46 dp,
+  already the size Android recommends, and 0.8 of it would sit under a comfortable tap — and nothing corner-anchored is ever cut off; where faithful
+  panels reach the cluster's yielding elements, those give the press away rather than shrink out of the way (the layering bullet below).
 - The mobile HUD (`Ui/Mobile/MobileHud`, the faithful in-game HUD only, under the same `UiVisible` rule as the HUD; finger-sized controls, 120 px on
   the 2400×1080 panel) is five elements:
   - **Menu drawer** (top-left, a round **cog** button — `UiPainter`'s `MobileDisc`'s `cog` glyph): the hub for most one-tap actions, in a panel anchored
@@ -178,16 +188,20 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
     full beside `II 1x 2x 5x`, and `MobileHud.TopRightBottom` sits at the plate's bottom. Both header lines wear the cluster's white caption ink
     (`ClusterInk`, the discs' and roster names' white): the text box skin's ink they first took is dark, and dark on the plate's dark fill was
     unreadable on the phone. The one-finger drag needs no mode switch (touch
-    gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is.
+    gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is. The plate is one of
+    the two elements that **yield to the faithful screens** (the layering bullet below): it is arranged and painted under the open windows, and a
+    panel that reaches it covers it and takes the presses there.
   - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
     and values the panel binds, in the game's own life-bar skins). Every line in the popup draws in the cluster's white caption ink (`ClusterInk`):
     the text box skin's ink the rows first took was dark on the plate's dark fill and unreadable on the phone (S25). While the popup or its own
     window is up a third round disc appears **beside the stats button, to its right**, and opens and closes the character's stats window through the
     desktop's own stats-button path (`ToggleWindow("stats")` — the faithful `Kenshi_StatsWindow` with all its panels, at the mobile interface scale,
     the host fitting it to the screen as every window's); opening it closes the medical popup (no double state), the disc stays lit while the window
-    is open, and the window's own X closes it as on the desktop, the disc's light following. The phone paints the sheet at 0.8 of the interface scale
-    (`StatsWindow.SheetScale`, its controls carrying the `InterfaceScale` mark as the scaled HUD's do) so every skill column shows all its lines on
-    the S25 without scrolling; a finger press-drag inside the window feeds the sheet's own wheel (`StatsWindow.StatsWheel`) a line per 40 px, which
+    is open, and the window's own X closes it as on the desktop, the disc's light following. The sheet rides the phone's own interface scale as every
+    other window does — its per-window 0.8 mark of 2026-12-30 folded away when the fresh phone config took the setting itself to 0.8 (the bullet
+    above) — and at that scale every skill column shows all its lines on the S25 without scrolling (the attribute row pitch measures 32 px, 0.8 of
+    the 40 px the plain default draws); a finger press-drag inside the window feeds the sheet's own wheel (`StatsWindow.StatsWheel`) a line per
+    40 px, which
     is what scrolls a column or a long description that still overflows. The actions
     popup holds the squad orders — medic, rescue, rest, block, hold,
     passive, ranged (aim), sneak, taunt, the run/walk/crawl cycle, select all and attack move — each firing the same `InputAction` its desktop key or
@@ -213,8 +227,18 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
     and a tap presses the action's plain key exactly as a desktop press does (`PlayerInterface.UiKey` first, then the input state's
     press edge plus `GameHotkeys`, same-frame release). An empty disc's `+`, or a bound disc's rim badge, opens a picker of ~21 curated actions over a
     screen-wide tap-outside catcher; a row rebinds (the slot's current action clears it). Bindings save to `UserConfig.MobileHotkeys`
-    (`meitou.user.json`, four sets of three `InputAction` names, unknown names dropped at load) and load at the world boot.
-  - The panels all this replaces — the information group (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`), the time/floor/speed
+    (`meitou.user.json`, four sets of three `InputAction` names, unknown names dropped at load) and load at the world boot. The triangle and its set
+    switch are the second of the two elements that yield to the faithful screens (the layering bullet below): they draw under the open windows and
+    give the presses there to the covering panel; the open picker, once up, is the phone's own modal and rides over the screens like the drawer.
+  - The HUD layers in two tiers over the faithful screens. Two elements **yield**: the time & speed plate and the hotkey triangle are arranged and
+  painted **under** the open windows and are no part of the cluster's press rule (`ClusterAt` only scans what rides over the screens) — where a
+  faithful panel covers them the panel draws over them and takes the tap, uncovered they answer through the ordinary hit test. The user's
+  2026-12-30 ask: the shop and the other popup panels must hide the time plate and the bottom-right action buttons where they overlap, and the
+  tap must land on the panel. The rest keeps the pre-consume that makes the drawer work over a window (the drawer fix's contract): the cog and
+  drawer, the stats and actions popups with their corner discs, the roster and the open slot picker are the phone's own navigation and never die
+  under a covering panel. Because the bottom-**left** corner discs keep their priority, a faithful window that hangs its panels on the screen's
+  bottom edge still needs room above the band (the build window keeps its lift there); the bottom-**right** elements yield and need none.
+- The panels all this replaces — the information group (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`), the time/floor/speed
     panels (`TimeMoneyPanel`, `FloorPanel`, `SpeedButtonsPanel`), the squad bar (`SquadPanel`: its squad tabs, its translucent page and its own
     cells all go; the roster draws its cells itself) and every bottom-half panel past `RightHudPanels` — are hidden by the bindings while the flag
     runs. A dark plate with a fading line across the bottom middle is not leftover layout but the game's own message roller (`MessageRoller`,

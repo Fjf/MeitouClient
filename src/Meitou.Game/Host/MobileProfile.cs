@@ -9,8 +9,9 @@ namespace Meitou.Game.Host;
 /// applied through the preset tables themselves, with the start-up-only keys the tier tables cannot carry. It applies to a fresh or reset
 /// config (<see cref="Applies"/>, the one the desktop starts at High) and is session-only as to graphics: nothing here reads or writes
 /// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. The keys it persists are the
-/// frame cap and the camera's turn and pan rates (<see cref="ApplyFrameLimit"/>, <see cref="ApplyCameraRotateSpeed"/>, <see cref="ApplyCameraMoveSpeed"/>),
-/// which are not graphics and must outlive the boot to be editable. These entry points sit on paths only the Android host reaches
+/// frame cap, the camera's turn and pan rates and the interface scale (<see cref="ApplyFrameLimit"/>, <see cref="ApplyCameraRotateSpeed"/>,
+/// <see cref="ApplyCameraMoveSpeed"/>, <see cref="ApplyInterfaceScale"/>), which are not graphics and must outlive the boot to be editable.
+/// These entry points sit on paths only the Android host reaches
 /// (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a desktop run cannot change.
 /// </summary>
 static class MobileProfile
@@ -81,6 +82,23 @@ static class MobileProfile
     const float EarlierMobileCameraMoveSpeed = 2 * Data.World.KenshiCamera.DefaultMoveSpeed;
 
     /// <summary>
+    /// The interface scale a fresh phone config starts with: 0.8 of the setting's plain 100%. The phone's factor
+    /// (<see cref="PlayerInterface.MobileUiScale"/>) rides on top, so everything the setting paints — every faithful window, dialog and title
+    /// screen, the layout texts and the frame's minimum text size — shrinks together: the user's 2026-12-30 ask after the inventory opened cut
+    /// off at the screen's edges while the character sheet, painted at 0.8 then, "fits the phone perfectly". The corner cluster's own finger
+    /// sizes ride no setting (docs/android-port.md "Mobile HUD"). Font size stays untouched: it is the text's pixel offset, not a multiplier,
+    /// and every text that follows the interface scale already shrinks with this one key. The key is the settings' own Interface scale
+    /// (<see cref="UserConfig.InterfaceScale"/>), so the menu shows and edits the boot's default and an explicit value always wins.
+    /// </summary>
+    const float MobileInterfaceScale = 0.8f;
+
+    /// <summary>
+    /// The value <see cref="UserConfig.InterfaceScale"/> holds on a config whose Interface scale no one moved, same rule as
+    /// <see cref="DesktopFrameFps"/>: the phone has never shipped another default here, so the desktop's reads as nobody's choice.
+    /// </summary>
+    static readonly float DesktopInterfaceScale = new UserConfig().InterfaceScale;
+
+    /// <summary>
     /// Whether the profile applies to <paramref name="config"/>: no graphics saved at all — the fresh or reset config the desktop would
     /// start at High (<see cref="QualityTiers.SavedPresetIndex"/>). A config with saved graphics keeps the desktop's behaviour.
     /// </summary>
@@ -143,6 +161,20 @@ static class MobileProfile
         config.CameraMoveSpeed = MobileCameraMoveSpeed;
         config.Save();
         Console.WriteLine($"android   settings: camera movement speed {MobileCameraMoveSpeed} saved for the phone");
+    }
+
+    /// <summary>
+    /// The phone's interface scale on a fresh config: the Interface scale key set to <see cref="MobileInterfaceScale"/> and saved as
+    /// <see cref="ApplyFrameLimit"/> saves the cap, so the settings menu shows and edits the boot's default and an explicit value always
+    /// wins (the phone has shipped no other default, so the desktop's reads as nobody's choice, see <see cref="DesktopInterfaceScale"/>).
+    /// </summary>
+    internal static void ApplyInterfaceScale(UserConfig config)
+    {
+        if (config.InterfaceScale != DesktopInterfaceScale) return;
+
+        config.InterfaceScale = MobileInterfaceScale;
+        config.Save();
+        Console.WriteLine($"android   settings: interface scale {MobileInterfaceScale:0.##} saved for the phone");
     }
 
     /// <summary>
