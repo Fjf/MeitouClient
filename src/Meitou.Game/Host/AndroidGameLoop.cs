@@ -178,6 +178,11 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             CreateInterfacePainter();
             host.Player.MobileUi = true;
             Ui.Mobile.MobileSlots.Attach(host.Config);
+            // The user's choices into the live session - the desktop's GameLoop step this loop lacked, whose absence left the saved
+            // Camera rotation speed (and the seeded camera, markers, fonts and tutorials) unapplied on the phone (user report 2026-12-30:
+            // rotation felt unchanged). Sits where the desktop sits it: after the interface exists, before the graphics tier,
+            // whose showcase menu reads the same session.
+            SettingsLink.ApplyUserConfig(host, host.Player);
             ApplyMobileProfile();
             ConnectScreenActions();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
