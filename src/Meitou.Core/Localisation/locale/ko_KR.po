@@ -17353,3 +17353,190 @@ msgstr "하이 로드 피닉스와 황제 텐구를 살아 있는 상태로 에�
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "{1}이(가) 업고 있는 포로를 {2}에게 인도하시겠습니까?"
+
+# Launcher Android page (docs/android-port.md "Running on a device"), added 2026-12-30.
+msgid "ANDROID"
+msgstr "안드로이드"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Phone"
+msgstr "기기"
+
+msgid "No phone"
+msgstr "기기 없음"
+
+msgid "No phone connected."
+msgstr "연결된 기기가 없습니다."
+
+msgid "adb missing"
+msgstr "adb 없음"
+
+msgid "adb was not found."
+msgstr "adb를 찾을 수 없습니다."
+
+msgid "adb did not answer."
+msgstr "adb가 응답하지 않았습니다."
+
+msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
+msgstr "Android SDK의 platform-tools(또는 Android Studio)를 설치하고 adb를 PATH에 추가하세요."
+
+msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
+msgstr "휴대폰에서 USB 디버깅을 켠 후 설정 → 개발자 옵션 → USB 디버깅으로 이동하세요."
+
+msgid "Confirm the RSA prompt on the phone to allow this computer."
+msgstr "이 컴퓨터를 허용하려면 휴대폰의 RSA 프롬프트를 확인하세요."
+
+msgid "Phone: {1}"
+msgstr "기기: {1}"
+
+msgid "Phone app (APK)"
+msgstr "휴대폰 앱(APK)"
+
+msgid "Build the Debug APK from this checkout, or pick a built one; Install keeps the phone's data."
+msgstr "이 체크아웃에서 Debug APK를 빌드하거나 기존 APK를 선택하세요. Install은 기기의 데이터를 유지합니다."
+
+msgid "Build the APK"
+msgstr "APK 빌드"
+
+msgid "Building the APK..."
+msgstr "APK 빌드 중..."
+
+msgid "APK built."
+msgstr "APK를 빌드했습니다."
+
+msgid "The APK build failed; its last lines are above."
+msgstr "APK 빌드에 실패했습니다. 마지막 출력은 위에 있습니다."
+
+msgid "Pick the APK to install."
+msgstr "설치할 APK를 선택하세요."
+
+msgid "Installing..."
+msgstr "설치 중..."
+
+msgid "Installed on the phone."
+msgstr "기기에 설치했습니다."
+
+msgid "The install failed; its last lines are above."
+msgstr "설치에 실패했습니다. 마지막 출력은 위에 있습니다."
+
+msgid "Launch"
+msgstr "실행"
+
+msgid "The phone did not start the app; is it installed?"
+msgstr "기기가 앱을 시작하지 않았습니다. 설치되어 있나요?"
+
+msgid "Content bake"
+msgstr "콘텐츠 베이크"
+
+msgid "Re-encodes the install's desktop art into the phone-sized MeitouMobilePack mod; the install is never written to."
+msgstr "설치본의 데스크톱 아트를 휴대폰용 MeitouMobilePack 모드로 재인코딩합니다. 설치본은 절대 수정되지 않습니다."
+
+msgid "Output folder"
+msgstr "출력 폴더"
+
+msgid "Max texture side"
+msgstr "최대 텍스처 변 길이"
+
+msgid "Check baked samples afterwards"
+msgstr "베이크 후 샘플 확인"
+
+msgid "No Kenshi folder set."
+msgstr "Kenshi 폴더가 설정되지 않았습니다."
+
+msgid "Bake"
+msgstr "베이크"
+
+msgid "Baking..."
+msgstr "베이크 중..."
+
+msgid "Baking: {1} files, {2}"
+msgstr "베이크 중: 파일 {1}개, {2}"
+
+msgid "Baked {1} files, {2}. The report sits beside the pack."
+msgstr "{1}개 파일({2}) 베이크 완료. 보고서가 팩 옆에 있습니다."
+
+msgid "Baked {1} files, {2}, but some files failed: read BAKE-REPORT.md."
+msgstr "{2} 중 파일 {1}개 베이크 완료, 일부 파일 실패: BAKE-REPORT.md를 읽으세요."
+
+msgid "The bake produced nothing; its output is above."
+msgstr "베이크 결과가 없습니다. 출력이 위에 있습니다."
+
+msgid "The bake tool was never built and the .NET SDK is missing to build it."
+msgstr "베이크 도구가 한 번도 빌드되지 않았고 빌드할 .NET SDK도 없습니다."
+
+msgid "Building the bake tool first..."
+msgstr "먼저 베이크 도구를 빌드하는 중..."
+
+msgid "The bake tool build failed."
+msgstr "베이크 도구 빌드에 실패했습니다."
+
+msgid "Checking the baked samples..."
+msgstr "베이크된 샘플 확인 중..."
+
+msgid "The check could not run."
+msgstr "확인을 실행할 수 없었습니다."
+
+msgid "Transfer to phone"
+msgstr "기기로 전송"
+
+msgid "Stages the checked parts and copies them into the app's data dir (push, then run-as as the app); an interrupted send resumes on the next one. Without full content the app boots but cannot load a world."
+msgstr "선택한 부분을 준비해 앱의 데이터 디렉터리에 복사합니다(푸시 후 run-as로 앱으로서 복사). 중단된 전송은 다시 시작할 때 이어집니다. 전체 콘텐츠가 없으면 앱은 부팅되지만 월드를 불러올 수 없습니다."
+
+msgid "App assets (the app's own files to boot)"
+msgstr "앱 자산(앱 부팅에 필요한 앱 자체 파일)"
+
+msgid "Baked pack"
+msgstr "베이크된 팩"
+
+msgid "Full game content (the install minus audio, editor and what the pack replaces)"
+msgstr "전체 게임 콘텐츠(설치본에서 오디오, 에디터, 팩이 대체하는 항목을 제외)"
+
+msgid "Nothing to send."
+msgstr "보낼 항목이 없습니다."
+
+msgid "The app is not installed on the phone yet; install it first."
+msgstr "앱이 기기에 아직 설치되지 않았습니다. 먼저 설치하세요."
+
+msgid "Assembling the staging copy..."
+msgstr "스테이징 복사본 준비 중..."
+
+msgid "Assembling the staging copy: {1} / {2}"
+msgstr "스테이징 복사본 준비 중: {1} / {2}"
+
+msgid "Transfer"
+msgstr "전송"
+
+msgid "Pushing to the phone..."
+msgstr "기기로 전송 중..."
+
+msgid "The push failed; its last lines are above."
+msgstr "전송에 실패했습니다. 마지막 출력은 위에 있습니다."
+
+msgid "The sync script did not reach the phone."
+msgstr "동기화 스크립트가 기기에 전달되지 않았습니다."
+
+msgid "Copying into the app..."
+msgstr "앱에 복사 중..."
+
+msgid "Copying into the app: {1} / {2}"
+msgstr "앱에 복사 중: {1} / {2}"
+
+msgid "Sent: {1} copied, {2} skipped, {3} failed."
+msgstr "전송 완료: 복사 {1}, 건너뜀 {2}, 실패 {3}."
+
+msgid "The copy ran."
+msgstr "복사가 완료되었습니다."
+
+msgid "The copy failed; its last lines are above."
+msgstr "복사에 실패했습니다. 마지막 출력은 위에 있습니다."
+
+msgid "No checkout found: the build and the bake need the Meitou repository."
+msgstr "체크아웃을 찾을 수 없습니다. 빌드와 베이크에는 Meitou 저장소가 필요합니다."
+
+msgid "The .NET SDK was not found: install it to build."
+msgstr ".NET SDK를 찾을 수 없습니다. 빌드하려면 설치하세요."
+
+msgid "Failed: {1}"
+msgstr "실패: {1}"

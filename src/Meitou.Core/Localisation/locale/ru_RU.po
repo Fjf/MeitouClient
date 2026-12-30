@@ -17369,3 +17369,190 @@ msgstr "Принесите Верховного лорда Феникса и И�
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "Передать пленника, которого несёт {1}, персонажу {2}?"
+
+# Launcher Android page (docs/android-port.md "Running on a device"), added 2026-12-30.
+msgid "ANDROID"
+msgstr "АНДРОИД"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Phone"
+msgstr "Телефон"
+
+msgid "No phone"
+msgstr "Нет телефона"
+
+msgid "No phone connected."
+msgstr "Телефон не подключён."
+
+msgid "adb missing"
+msgstr "adb отсутствует"
+
+msgid "adb was not found."
+msgstr "adb не найден."
+
+msgid "adb did not answer."
+msgstr "adb не ответил."
+
+msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
+msgstr "Установите platform-tools из Android SDK (или Android Studio) и добавьте adb в PATH."
+
+msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
+msgstr "На телефоне включите отладку по USB: Настройки → Параметры разработчика → Отладка по USB."
+
+msgid "Confirm the RSA prompt on the phone to allow this computer."
+msgstr "Подтвердите запрос RSA на телефоне, чтобы разрешить этот компьютер."
+
+msgid "Phone: {1}"
+msgstr "Телефон: {1}"
+
+msgid "Phone app (APK)"
+msgstr "Приложение телефона (APK)"
+
+msgid "Build the Debug APK from this checkout, or pick a built one; Install keeps the phone's data."
+msgstr "Собирает Debug APK из этой копии репозитория или выбирает готовую; Install сохраняет данные телефона."
+
+msgid "Build the APK"
+msgstr "Собрать APK"
+
+msgid "Building the APK..."
+msgstr "Сборка APK..."
+
+msgid "APK built."
+msgstr "APK собрана."
+
+msgid "The APK build failed; its last lines are above."
+msgstr "Сборка APK не удалась; последние строки выведены выше."
+
+msgid "Pick the APK to install."
+msgstr "Выберите APK для установки."
+
+msgid "Installing..."
+msgstr "Установка..."
+
+msgid "Installed on the phone."
+msgstr "Установлено на телефоне."
+
+msgid "The install failed; its last lines are above."
+msgstr "Установка не удалась; последние строки выведены выше."
+
+msgid "Launch"
+msgstr "Запустить"
+
+msgid "The phone did not start the app; is it installed?"
+msgstr "Телефон не запустил приложение; оно установлено?"
+
+msgid "Content bake"
+msgstr "Запекание контента"
+
+msgid "Re-encodes the install's desktop art into the phone-sized MeitouMobilePack mod; the install is never written to."
+msgstr "Перекодирует настольные ассеты установки в адаптированный для телефона мод MeitouMobilePack; установка никогда не изменяется."
+
+msgid "Output folder"
+msgstr "Папка вывода"
+
+msgid "Max texture side"
+msgstr "Максимальная сторона текстуры"
+
+msgid "Check baked samples afterwards"
+msgstr "Проверить образцы после запекания"
+
+msgid "No Kenshi folder set."
+msgstr "Папка Kenshi не указана."
+
+msgid "Bake"
+msgstr "Запекать"
+
+msgid "Baking..."
+msgstr "Запекание..."
+
+msgid "Baking: {1} files, {2}"
+msgstr "запекание: {1} файлов, {2}"
+
+msgid "Baked {1} files, {2}. The report sits beside the pack."
+msgstr "запечено {1} файлов, {2}. Отчёт лежит рядом с паком."
+
+msgid "Baked {1} files, {2}, but some files failed: read BAKE-REPORT.md."
+msgstr "запечено {1} файлов из {2}, но часть не удалась: см. BAKE-REPORT.md."
+
+msgid "The bake produced nothing; its output is above."
+msgstr "Запекание ничего не создало; вывод выше."
+
+msgid "The bake tool was never built and the .NET SDK is missing to build it."
+msgstr "Инструмент запекания никогда не собирался, а .NET SDK для сборки отсутствует."
+
+msgid "Building the bake tool first..."
+msgstr "Сначала собирается инструмент запекания..."
+
+msgid "The bake tool build failed."
+msgstr "Сборка инструмента запекания не удалась."
+
+msgid "Checking the baked samples..."
+msgstr "Проверка запечённых образцов..."
+
+msgid "The check could not run."
+msgstr "Проверку не удалось выполнить."
+
+msgid "Transfer to phone"
+msgstr "Передать на телефон"
+
+msgid "Stages the checked parts and copies them into the app's data dir (push, then run-as as the app); an interrupted send resumes on the next one. Without full content the app boots but cannot load a world."
+msgstr "Готовит выбранные части и копирует их в каталог данных приложения (сначала отправка, затем копирование от имени приложения); прерванная передача продолжится при следующей попытке. Без полного содержимого приложение запустится, но не сможет загрузить мир."
+
+msgid "App assets (the app's own files to boot)"
+msgstr "Ресурсы приложения (собственные файлы приложения для запуска)"
+
+msgid "Baked pack"
+msgstr "Запечённый пак"
+
+msgid "Full game content (the install minus audio, editor and what the pack replaces)"
+msgstr "Полное содержимое игры (установка без аудио, редактора и того, что заменяет пак)"
+
+msgid "Nothing to send."
+msgstr "Нечего отправлять."
+
+msgid "The app is not installed on the phone yet; install it first."
+msgstr "Приложение ещё не установлено на телефоне; сначала установите его."
+
+msgid "Assembling the staging copy..."
+msgstr "Подготовка копии для передачи..."
+
+msgid "Assembling the staging copy: {1} / {2}"
+msgstr "Подготовка копии для передачи: {1} / {2}"
+
+msgid "Transfer"
+msgstr "Передать"
+
+msgid "Pushing to the phone..."
+msgstr "Отправка на телефон..."
+
+msgid "The push failed; its last lines are above."
+msgstr "Отправка не удалась; последние строки выше."
+
+msgid "The sync script did not reach the phone."
+msgstr "Скрипт синхронизации не добрался до телефона."
+
+msgid "Copying into the app..."
+msgstr "Копирование в приложение..."
+
+msgid "Copying into the app: {1} / {2}"
+msgstr "Копирование в приложение: {1} / {2}"
+
+msgid "Sent: {1} copied, {2} skipped, {3} failed."
+msgstr "Отправлено: скопировано {1}, пропущено {2}, с ошибкой {3}."
+
+msgid "The copy ran."
+msgstr "Копирование выполнено."
+
+msgid "The copy failed; its last lines are above."
+msgstr "Копирование не удалось; последние строки выше."
+
+msgid "No checkout found: the build and the bake need the Meitou repository."
+msgstr "Копия репозитория не найдена: сборка и запекание требуют репозиторий Meitou."
+
+msgid "The .NET SDK was not found: install it to build."
+msgstr "Пакет .NET SDK не найден: установите его для сборки."
+
+msgid "Failed: {1}"
+msgstr "Ошибка: {1}"

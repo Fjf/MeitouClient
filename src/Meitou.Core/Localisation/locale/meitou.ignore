@@ -1363,3 +1363,10 @@ Pause
 Scroll Lock
 Super
 Win
+
+# Build configuration names and SDK path segments in the launcher's Android page code (launcher/Meitou.Launcher/AndroidContent.cs): they only ever ride into paths, never to the screen.
+Assets
+Library
+Microsoft
+Release
+Sdk

@@ -3,6 +3,14 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.35.0
+
+### Android
+
+- Added an Android page: it finds adb and the attached phone, builds or picks the Debug APK and installs it keeping the phone's data,
+  bakes the install's art into the phone-sized MeitouMobilePack with `tools/Meitou.MobilePack`, and transfers the app's assets, the baked
+  pack and the game content to the phone (push plus the app's own copy, resume-safe and cancellable), then can start the app.
+
 ## v1.34.0
 
 ### Servers

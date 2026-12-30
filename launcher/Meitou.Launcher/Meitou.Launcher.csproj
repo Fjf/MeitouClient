@@ -20,6 +20,8 @@
     <!-- The stress-base benchmark's save (Benchmarks/BenchmarkSave.cs). -->
     <EmbeddedResource Include="../../assets/benchmark/stress-base-2026-11-26.zip" LogicalName="benchmark/stress-base-2026-11-26.zip"
                       Link="Assets/stress-base-2026-11-26.zip" />
+    <!-- The phone-side copy script the Android page pushes (AndroidBridge.SyncScriptText, docs/android-port.md "Content tiers"). -->
+    <EmbeddedResource Include="AndroidSync.sh" LogicalName="meitou-sync.sh" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meitou.Simulation\Meitou.Simulation.csproj" />

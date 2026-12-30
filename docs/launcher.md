@@ -665,6 +665,20 @@ the returned manifest against the scan. Join uses the server order via `--mods-c
 empty for vanilla. If the manifest is unavailable the game handles parity. Join preserves the regular selection and asks
 before enabling disabled C# mods.
 
+## Android
+
+One place to set a phone up for the port ([android-port](android-port.md#running-on-a-device)). The nav's ANDROID page probes adb (from
+`PATH`, `ANDROID_HOME`/`ANDROID_SDK_ROOT` or the usual SDK folder), the checkout and the attached phone, and offers four cards.
+*Phone* lists the authorized devices (with the USB-debugging and RSA-approval hints) and refreshes. *Phone app (APK)* installs a picked or
+built APK — the build mirrors the CI workflow's — and `install -r` keeps the phone's data; Launch starts the app. *Content bake* runs
+`tools/Meitou.MobilePack` as a child process over the located Kenshi install (the install is never written to): a chosen max texture side,
+an optional sample check over the baked `.dds` files, and the pack plus its report in an openable output folder. *Transfer to phone* assembles
+a local staging tree that mirrors the app's files layout (the app's own `Assets/` and `locale/`, the baked pack, and the install minus audio,
+editor, workshop, icons, saves, logs and executables and minus what the pack replaces), `adb push`es it to the app's external files dir, and
+copies it into the app's data dir as the app itself (`run-as`, the debuggable APK); both halves skip what is already there, so an interrupted
+send resumes, and staging prunes to the checked parts so a smaller later send only sends them. One job runs at a time, cancellable, its
+output tail shown on the card. The launcher ships no game content: the phone only ever receives the user's own files.
+
 ## Benchmark
 
 The Benchmark page (`Benchmarks/`) runs the game's launcher benchmarks and submits them to the reports service

@@ -18148,3 +18148,190 @@ msgstr "将圣主菲尼克斯和天狗皇帝活捉带给埃萨塔。"
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "将 {1} 背负的俘虏交给 {2}？"
+
+# Launcher Android page (docs/android-port.md "Running on a device"), added 2026-12-30.
+msgid "ANDROID"
+msgstr "安卓"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Phone"
+msgstr "手机"
+
+msgid "No phone"
+msgstr "无手机"
+
+msgid "No phone connected."
+msgstr "未连接手机。"
+
+msgid "adb missing"
+msgstr "缺少 adb"
+
+msgid "adb was not found."
+msgstr "未找到 adb。"
+
+msgid "adb did not answer."
+msgstr "adb 没有响应。"
+
+msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
+msgstr "请安装 Android SDK 的 platform-tools(或 Android Studio),并把 adb 加入 PATH。"
+
+msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
+msgstr "请在手机上开启 USB 调试:设置 → 开发者选项 → USB 调试。"
+
+msgid "Confirm the RSA prompt on the phone to allow this computer."
+msgstr "请在手机上确认 RSA 提示以允许此电脑。"
+
+msgid "Phone: {1}"
+msgstr "手机:{1}"
+
+msgid "Phone app (APK)"
+msgstr "手机应用(APK)"
+
+msgid "Build the Debug APK from this checkout, or pick a built one; Install keeps the phone's data."
+msgstr "从此检出构建 Debug APK,或选择已构建的文件;Install 会保留手机数据。"
+
+msgid "Build the APK"
+msgstr "构建 APK"
+
+msgid "Building the APK..."
+msgstr "正在构建 APK..."
+
+msgid "APK built."
+msgstr "APK 已构建。"
+
+msgid "The APK build failed; its last lines are above."
+msgstr "APK 构建失败;其最后几行显示在上方。"
+
+msgid "Pick the APK to install."
+msgstr "选择要安装的 APK。"
+
+msgid "Installing..."
+msgstr "正在安装..."
+
+msgid "Installed on the phone."
+msgstr "已安装到手机上。"
+
+msgid "The install failed; its last lines are above."
+msgstr "安装失败;其最后几行显示在上方。"
+
+msgid "Launch"
+msgstr "启动"
+
+msgid "The phone did not start the app; is it installed?"
+msgstr "手机未能启动应用;是否已安装?"
+
+msgid "Content bake"
+msgstr "内容烘焙"
+
+msgid "Re-encodes the install's desktop art into the phone-sized MeitouMobilePack mod; the install is never written to."
+msgstr "将安装目录的桌面美术重新编码为手机尺寸的 MeitouMobilePack mod;不会写入安装目录。"
+
+msgid "Output folder"
+msgstr "输出文件夹"
+
+msgid "Max texture side"
+msgstr "贴图最大边长"
+
+msgid "Check baked samples afterwards"
+msgstr "烘焙后检查样本"
+
+msgid "No Kenshi folder set."
+msgstr "未设置 Kenshi 文件夹。"
+
+msgid "Bake"
+msgstr "烘焙"
+
+msgid "Baking..."
+msgstr "正在烘焙..."
+
+msgid "Baking: {1} files, {2}"
+msgstr "正在烘焙:{1} 个文件,共 {2}"
+
+msgid "Baked {1} files, {2}. The report sits beside the pack."
+msgstr "已烘焙 {1} 个文件,共 {2}。报告就在该包旁边。"
+
+msgid "Baked {1} files, {2}, but some files failed: read BAKE-REPORT.md."
+msgstr "已烘焙 {2} 中的 {1} 个文件,但部分文件失败:请阅读 BAKE-REPORT.md。"
+
+msgid "The bake produced nothing; its output is above."
+msgstr "烘焙未产生任何文件;输出在上方。"
+
+msgid "The bake tool was never built and the .NET SDK is missing to build it."
+msgstr "烘焙工具从未构建,且缺少用于构建它的 .NET SDK。"
+
+msgid "Building the bake tool first..."
+msgstr "正在先构建烘焙工具..."
+
+msgid "The bake tool build failed."
+msgstr "烘焙工具构建失败。"
+
+msgid "Checking the baked samples..."
+msgstr "正在检查烘焙样本..."
+
+msgid "The check could not run."
+msgstr "无法运行检查。"
+
+msgid "Transfer to phone"
+msgstr "传输到手机"
+
+msgid "Stages the checked parts and copies them into the app's data dir (push, then run-as as the app); an interrupted send resumes on the next one. Without full content the app boots but cannot load a world."
+msgstr "准备勾选的部分并复制到应用数据目录(先推送,再以应用身份 run-as 复制);中断的传输会在下次继续。没有完整内容时应用能启动,但无法加载世界。"
+
+msgid "App assets (the app's own files to boot)"
+msgstr "应用资源(应用自身启动所需的文件)"
+
+msgid "Baked pack"
+msgstr "已烘焙的内容包"
+
+msgid "Full game content (the install minus audio, editor and what the pack replaces)"
+msgstr "完整游戏内容(安装目录除去音频、编辑器和被该包替换的文件)"
+
+msgid "Nothing to send."
+msgstr "没有可发送的内容。"
+
+msgid "The app is not installed on the phone yet; install it first."
+msgstr "手机上尚未安装应用;请先安装。"
+
+msgid "Assembling the staging copy..."
+msgstr "正在准备传输副本..."
+
+msgid "Assembling the staging copy: {1} / {2}"
+msgstr "正在准备传输副本:{1} / {2}"
+
+msgid "Transfer"
+msgstr "传输"
+
+msgid "Pushing to the phone..."
+msgstr "正在推送到手机..."
+
+msgid "The push failed; its last lines are above."
+msgstr "推送失败;其最后几行在上方。"
+
+msgid "The sync script did not reach the phone."
+msgstr "同步脚本未能传到手机。"
+
+msgid "Copying into the app..."
+msgstr "正在复制到应用..."
+
+msgid "Copying into the app: {1} / {2}"
+msgstr "正在复制到应用:{1} / {2}"
+
+msgid "Sent: {1} copied, {2} skipped, {3} failed."
+msgstr "已发送:复制 {1},跳过 {2},失败 {3}。"
+
+msgid "The copy ran."
+msgstr "复制完成。"
+
+msgid "The copy failed; its last lines are above."
+msgstr "复制失败;其最后几行在上方。"
+
+msgid "No checkout found: the build and the bake need the Meitou repository."
+msgstr "未找到检出:构建和烘焙需要 Meitou 仓库。"
+
+msgid "The .NET SDK was not found: install it to build."
+msgstr "未找到 .NET SDK:要进行构建请先安装它。"
+
+msgid "Failed: {1}"
+msgstr "失败:{1}"

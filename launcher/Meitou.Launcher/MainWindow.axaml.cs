@@ -182,6 +182,7 @@ public sealed partial class MainWindow : Window
         RefreshInstalled();
         AttachBenchmark();
         AttachServers();
+        AttachAndroid();
         UseKenshi(found);
         if (!config.FoldersConfirmed) ShowSetup();
         WireWindowEvents();
@@ -268,6 +269,7 @@ public sealed partial class MainWindow : Window
             _workshopSync.Stop();
             BenchmarkPage.Stop();
             ServersPage.Stop();
+            AndroidPage.Stop();
             if (_graphicsSave?.IsEnabled == true) SaveGame();
         };
 
@@ -477,6 +479,7 @@ public sealed partial class MainWindow : Window
         ShowReleases();
         BenchmarkPage.LanguageChanged();
         ServersPage.LanguageChanged();
+        AndroidPage.LanguageChanged();
         _ = RefreshContinueAsync();
 
         // Refilling the box inside its own SelectionChanged throws (Avalonia's selection is still committing), so it waits for the next turn.
@@ -572,7 +575,7 @@ public sealed partial class MainWindow : Window
         var pages = new (ToggleButton, Control)[]
         {
             (NavHome, HomePage), (NavMods, ModsPage), (NavVersions, VersionsPage), (NavGraphics, GraphicsPage), (NavBenchmark, BenchmarkPage),
-            (NavServers, ServersPage), (NavSettings, SettingsPage),
+            (NavServers, ServersPage), (NavAndroid, AndroidPage), (NavSettings, SettingsPage),
         };
         foreach (var (nav, page) in pages)
         {
@@ -582,6 +585,7 @@ public sealed partial class MainWindow : Window
         if (sender == NavGraphics) ShowGraphics();
         if (sender == NavBenchmark) BenchmarkPage.Shown();
         if (sender == NavServers) ServersPage.Shown();
+        if (sender == NavAndroid) AndroidPage.Shown();
         Control? selectedPage = sender == NavHome ? HomePage
             : sender == NavMods ? ModsPage
             : sender == NavVersions ? VersionsPage
@@ -603,6 +607,11 @@ public sealed partial class MainWindow : Window
     /// Gives the Servers page the version Play starts and the game's start on a server.
     /// </summary>
     void AttachServers() => ServersPage.Attach(new ServersHost(() => PlayVersion, (join, mods) => StartGame(false, join, mods)));
+
+    /// <summary>
+    /// Gives the Android page the Kenshi install the launcher found, for the bake's source and the content transfer.
+    /// </summary>
+    void AttachAndroid() => AndroidPage.Attach(new AndroidHost(() => _install));
 
     /// <summary>
     /// Gives the Benchmark page the window's HTTP client, installer, settings, release list, Kenshi folder, the game Play starts (for its tier

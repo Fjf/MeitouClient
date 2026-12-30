@@ -77,6 +77,20 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   the first touch, and the keyboard's tools (settings panel, hotkey overview, debug panels) are not wired. A later scene load re-shows the
   loading screen over the UI (`ReleaseWhenGone` frees only its pictures; the next showing loads them again).
 
+## Launcher Android page
+
+- The launcher's ANDROID page is the one-place setup for the recipe above (see [launcher](launcher.md#android)): adb and device discovery,
+  APK pick/build/install/launch, the `tools/Meitou.MobilePack` bake run as a child process (the launcher is Native AOT single-file, so it cannot
+  load the tool in-process), and the transfer. It ships no content; the phone only ever receives the user's own files.
+- The transfer stages a local tree that already mirrors the app's files layout (names and all) and pushes it whole; a pushed POSIX script then
+  copies it into the internal files dir as the app (`run-as`'s cwd is `/data/data/<pkg>`, so the destination rides as the relative `files`).
+  The script is the launcher's embedded `meitou-sync.sh`, LF-normalized at load (CRLF ends `sh` mid-line).
+- `adb push <dir> <existing dir>` nests the tree as `<existing>/<basename>`; to a **missing** destination it instead creates that path as a
+  copy of the source (rename), and pushing again over a leftover staging dir would nest `meitou-stage` inside itself. The launcher therefore
+  names its local staging folder `meitou-stage` (the remote dir's basename) and pushes it into the always-existing external files parent.
+  **Verified** on the connected device (SM-S931B): both push shapes, the `run-as` copy with its per-file SKIP on the second run, byte counts
+  through `du -s -b`, and full cleanup, on a scratch folder under the app's files dir.
+
 ## Mobile HUD
 
 - The Android boot sets `PlayerInterface.MobileUi` once (the loop's `BootWorld`; the property logs `android   ui: mobile scale 2`). The flag rides a

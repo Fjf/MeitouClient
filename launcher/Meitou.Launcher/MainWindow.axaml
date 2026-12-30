@@ -185,6 +185,12 @@
                       <TextBlock Text="BENCHMARK" />
                     </StackPanel>
                   </ToggleButton>
+                  <ToggleButton x:Name="NavAndroid" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M5,0 H11 A2.5,2.5 0 0 1 13.5,2.5 V13.5 A2.5,2.5 0 0 1 11,16 H5 A2.5,2.5 0 0 1 2.5,13.5 V2.5 A2.5,2.5 0 0 1 5,0 Z M6.5,2.5 H9.5 V3.5 H6.5 Z M7,12.5 H9 V14 H7 Z M5,5.5 H11 V11.5 H5 Z" />
+                      <TextBlock Text="ANDROID" />
+                    </StackPanel>
+                  </ToggleButton>
                   <ToggleButton x:Name="NavSettings" Classes="nav" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal">
                       <Path Data="F1 M0,2 H16 V4 H0 Z M10,0 H13 V6 H10 Z M0,7 H16 V9 H0 Z M3,5 H6 V11 H3 Z M0,12 H16 V14 H0 Z M11,10 H14 V16 H11 Z" />
@@ -598,6 +604,9 @@
 
               <!-- Servers: the public server list, Join starts the game on a server (ServersPage.cs) -->
               <l:ServersPage x:Name="ServersPage" IsVisible="False" />
+
+              <!-- Android: set a phone up - APK, content bake and transfer (AndroidPage.cs, docs/android-port.md) -->
+              <l:AndroidPage x:Name="AndroidPage" IsVisible="False" />
 
               <!-- Settings: grouped into weathered warm-well cards for clear visual hierarchy -->
               <DockPanel x:Name="SettingsPage" IsVisible="False">

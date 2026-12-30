@@ -17353,3 +17353,190 @@ msgstr "ハイロード・フェニックスとテング皇帝を生きたまま
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "{1} が運んでいる捕虜を {2} に引き渡しますか？"
+
+# Launcher Android page (docs/android-port.md "Running on a device"), added 2026-12-30.
+msgid "ANDROID"
+msgstr "アンドロイド"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Phone"
+msgstr "スマートフォン"
+
+msgid "No phone"
+msgstr "端末なし"
+
+msgid "No phone connected."
+msgstr "スマートフォンが接続されていません。"
+
+msgid "adb missing"
+msgstr "adb がありません"
+
+msgid "adb was not found."
+msgstr "adb が見つかりませんでした。"
+
+msgid "adb did not answer."
+msgstr "adb が応答しませんでした。"
+
+msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
+msgstr "Android SDK の platform-tools(または Android Studio)をインストールし、adb を PATH に置いてください。"
+
+msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
+msgstr "スマートフォンで USB デバッグを有効にしてください:設定 → 開発者向けオプション → USB デバッグ。"
+
+msgid "Confirm the RSA prompt on the phone to allow this computer."
+msgstr "このコンピュータを許可するために、スマートフォン上の RSA 確認ダイアログを承認してください。"
+
+msgid "Phone: {1}"
+msgstr "端末:{1}"
+
+msgid "Phone app (APK)"
+msgstr "スマホアプリ(APK)"
+
+msgid "Build the Debug APK from this checkout, or pick a built one; Install keeps the phone's data."
+msgstr "このチェックアウトから Debug 版 APK をビルドするか、既存のファイルを選択してください。Install は端末のデータを保持します。"
+
+msgid "Build the APK"
+msgstr "APK をビルド"
+
+msgid "Building the APK..."
+msgstr "APK をビルド中..."
+
+msgid "APK built."
+msgstr "APK をビルドしました。"
+
+msgid "The APK build failed; its last lines are above."
+msgstr "APK のビルドに失敗しました。最終行は上に表示されています。"
+
+msgid "Pick the APK to install."
+msgstr "インストールする APK を選択してください。"
+
+msgid "Installing..."
+msgstr "インストール中..."
+
+msgid "Installed on the phone."
+msgstr "端末にインストールしました。"
+
+msgid "The install failed; its last lines are above."
+msgstr "インストールに失敗しました。最終行は上に表示されています。"
+
+msgid "Launch"
+msgstr "起動"
+
+msgid "The phone did not start the app; is it installed?"
+msgstr "端末がアプリを起動しませんでした。インストールされていますか?"
+
+msgid "Content bake"
+msgstr "コンテンツベイク"
+
+msgid "Re-encodes the install's desktop art into the phone-sized MeitouMobilePack mod; the install is never written to."
+msgstr "インストール先のデスクトップ用アートをスマホ向けの MeitouMobilePack mod に再エンコードします。インストール先が変更されることはありません。"
+
+msgid "Output folder"
+msgstr "出力フォルダ"
+
+msgid "Max texture side"
+msgstr "最大テクスチャ辺"
+
+msgid "Check baked samples afterwards"
+msgstr "焼成後にサンプルを確認"
+
+msgid "No Kenshi folder set."
+msgstr "Kenshi フォルダが設定されていません。"
+
+msgid "Bake"
+msgstr "ベイク"
+
+msgid "Baking..."
+msgstr "ベイク中..."
+
+msgid "Baking: {1} files, {2}"
+msgstr "ベイク中:{1} ファイル、{2}"
+
+msgid "Baked {1} files, {2}. The report sits beside the pack."
+msgstr "{1} ファイル({2})をベイクしました。レポートはパックの隣にあります。"
+
+msgid "Baked {1} files, {2}, but some files failed: read BAKE-REPORT.md."
+msgstr "{2} のうち {1} ファイルをベイクしました。一部のファイルが失敗しました:BAKE-REPORT.md を読んでください。"
+
+msgid "The bake produced nothing; its output is above."
+msgstr "ベイクはファイルを生成しませんでした。出力は上に表示されています。"
+
+msgid "The bake tool was never built and the .NET SDK is missing to build it."
+msgstr "ベイクツールが一度もビルドされておらず、ビルド用の .NET SDK もありません。"
+
+msgid "Building the bake tool first..."
+msgstr "まずベイクツールをビルドしています..."
+
+msgid "The bake tool build failed."
+msgstr "ベイクツールのビルドに失敗しました。"
+
+msgid "Checking the baked samples..."
+msgstr "ベイク済みサンプルを確認中..."
+
+msgid "The check could not run."
+msgstr "チェックを実行できませんでした。"
+
+msgid "Transfer to phone"
+msgstr "端末へ転送"
+
+msgid "Stages the checked parts and copies them into the app's data dir (push, then run-as as the app); an interrupted send resumes on the next one. Without full content the app boots but cannot load a world."
+msgstr "選択した部分を準備し、アプリのデータディレクトリにコピーします(adb push 後、run-as でアプリとしてコピー)。中断した送信は次回に再開されます。全コンテンツがない場合、アプリは起動しますがワールドをロードできません。"
+
+msgid "App assets (the app's own files to boot)"
+msgstr "アプリのアセット(アプリ自身の起動用ファイル)"
+
+msgid "Baked pack"
+msgstr "ベイク済みパック"
+
+msgid "Full game content (the install minus audio, editor and what the pack replaces)"
+msgstr "ゲームの全コンテンツ(インストールからオーディオ、エディタ、パックが置き換えるものを除く)"
+
+msgid "Nothing to send."
+msgstr "送信するものはありません。"
+
+msgid "The app is not installed on the phone yet; install it first."
+msgstr "アプリがまだ端末にインストールされていません。先にインストールしてください。"
+
+msgid "Assembling the staging copy..."
+msgstr "ステージングコピーを作成中..."
+
+msgid "Assembling the staging copy: {1} / {2}"
+msgstr "ステージングコピーを作成中:{1} / {2}"
+
+msgid "Transfer"
+msgstr "転送"
+
+msgid "Pushing to the phone..."
+msgstr "端末への転送中..."
+
+msgid "The push failed; its last lines are above."
+msgstr "転送に失敗しました。最終行は上に表示されています。"
+
+msgid "The sync script did not reach the phone."
+msgstr "同期スクリプトが端末に届きませんでした。"
+
+msgid "Copying into the app..."
+msgstr "アプリへのコピー中..."
+
+msgid "Copying into the app: {1} / {2}"
+msgstr "アプリへのコピー中:{1} / {2}"
+
+msgid "Sent: {1} copied, {2} skipped, {3} failed."
+msgstr "送信完了:コピー {1}、スキップ {2}、失敗 {3}。"
+
+msgid "The copy ran."
+msgstr "コピーが完了しました。"
+
+msgid "The copy failed; its last lines are above."
+msgstr "コピーに失敗しました。最終行は上に表示されています。"
+
+msgid "No checkout found: the build and the bake need the Meitou repository."
+msgstr "チェックアウトが見つかりません。ビルドとベイクには Meitou リポジトリが必要です。"
+
+msgid "The .NET SDK was not found: install it to build."
+msgstr ".NET SDK が見つかりません。ビルドするにはインストールしてください。"
+
+msgid "Failed: {1}"
+msgstr "失敗: {1}"

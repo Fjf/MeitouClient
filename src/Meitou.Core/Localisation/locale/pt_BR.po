@@ -17765,3 +17765,190 @@ msgstr "Leve o Grão-Lorde Fênix e o Imperador Tengu vivos até Esata."
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "Entregar o cativo carregado por {1} a {2}?"
+
+# Launcher Android page (docs/android-port.md "Running on a device"), added 2026-12-30.
+msgid "ANDROID"
+msgstr "ANDROID"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Phone"
+msgstr "Celular"
+
+msgid "No phone"
+msgstr "Sem celular"
+
+msgid "No phone connected."
+msgstr "Nenhum celular conectado."
+
+msgid "adb missing"
+msgstr "adb ausente"
+
+msgid "adb was not found."
+msgstr "adb não foi encontrado."
+
+msgid "adb did not answer."
+msgstr "adb não respondeu."
+
+msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
+msgstr "Instale as platform-tools do SDK do Android (ou o Android Studio) e coloque o adb no PATH."
+
+msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
+msgstr "No celular, ative a depuração USB: Configurações → Opções do desenvolvedor → Depuração USB."
+
+msgid "Confirm the RSA prompt on the phone to allow this computer."
+msgstr "Confirme no celular o pedido RSA para permitir este computador."
+
+msgid "Phone: {1}"
+msgstr "Celular: {1}"
+
+msgid "Phone app (APK)"
+msgstr "Aplicativo do celular (APK)"
+
+msgid "Build the Debug APK from this checkout, or pick a built one; Install keeps the phone's data."
+msgstr "Compile o APK de depuração a partir deste checkout, ou escolha um já compilado; Install preserva os dados do celular."
+
+msgid "Build the APK"
+msgstr "Compilar o APK"
+
+msgid "Building the APK..."
+msgstr "Compilando o APK..."
+
+msgid "APK built."
+msgstr "APK compilado."
+
+msgid "The APK build failed; its last lines are above."
+msgstr "A compilação do APK falhou; as últimas linhas estão acima."
+
+msgid "Pick the APK to install."
+msgstr "Escolha o APK para instalar."
+
+msgid "Installing..."
+msgstr "Instalando..."
+
+msgid "Installed on the phone."
+msgstr "Instalado no celular."
+
+msgid "The install failed; its last lines are above."
+msgstr "A instalação falhou; as últimas linhas estão acima."
+
+msgid "Launch"
+msgstr "Iniciar"
+
+msgid "The phone did not start the app; is it installed?"
+msgstr "O celular não iniciou o aplicativo; ele está instalado?"
+
+msgid "Content bake"
+msgstr "Assar o conteúdo"
+
+msgid "Re-encodes the install's desktop art into the phone-sized MeitouMobilePack mod; the install is never written to."
+msgstr "Recodifica a arte de desktop da instalação no mod MeitouMobilePack ajustado ao celular; a instalação nunca é modificada."
+
+msgid "Output folder"
+msgstr "Pasta de saída"
+
+msgid "Max texture side"
+msgstr "Lado máximo das texturas"
+
+msgid "Check baked samples afterwards"
+msgstr "Verificar amostras depois"
+
+msgid "No Kenshi folder set."
+msgstr "Nenhuma pasta do Kenshi definida."
+
+msgid "Bake"
+msgstr "Assar"
+
+msgid "Baking..."
+msgstr "Assando..."
+
+msgid "Baking: {1} files, {2}"
+msgstr "Assando: {1} arquivos, {2}"
+
+msgid "Baked {1} files, {2}. The report sits beside the pack."
+msgstr "{1} arquivos assados, {2}. O relatório fica ao lado do pacote."
+
+msgid "Baked {1} files, {2}, but some files failed: read BAKE-REPORT.md."
+msgstr "{1} arquivos assados, {2}, mas alguns arquivos falharam: leia BAKE-REPORT.md."
+
+msgid "The bake produced nothing; its output is above."
+msgstr "O assado não produziu nada; a saída está acima."
+
+msgid "The bake tool was never built and the .NET SDK is missing to build it."
+msgstr "A ferramenta de assado nunca foi compilada e falta o SDK do .NET para compilá-la."
+
+msgid "Building the bake tool first..."
+msgstr "Primeiro compilando a ferramenta de assado..."
+
+msgid "The bake tool build failed."
+msgstr "A compilação da ferramenta de assado falhou."
+
+msgid "Checking the baked samples..."
+msgstr "Verificando as amostras assadas..."
+
+msgid "The check could not run."
+msgstr "A verificação não pôde ser executada."
+
+msgid "Transfer to phone"
+msgstr "Transferir para o celular"
+
+msgid "Stages the checked parts and copies them into the app's data dir (push, then run-as as the app); an interrupted send resumes on the next one. Without full content the app boots but cannot load a world."
+msgstr "Prepara as partes marcadas e as copia para o diretório de dados do app (primeiro envia, depois copia como o app); um envio interrompido é retomado na próxima tentativa. Sem o conteúdo completo o app inicia, mas não consegue carregar um mundo."
+
+msgid "App assets (the app's own files to boot)"
+msgstr "Recursos do aplicativo (os arquivos do próprio app para iniciar)"
+
+msgid "Baked pack"
+msgstr "Pacote assado"
+
+msgid "Full game content (the install minus audio, editor and what the pack replaces)"
+msgstr "Conteúdo completo do jogo (a instalação sem áudio, editor e o que o pacote substitui)"
+
+msgid "Nothing to send."
+msgstr "Nada para enviar."
+
+msgid "The app is not installed on the phone yet; install it first."
+msgstr "O aplicativo ainda não está instalado no celular; instale-o primeiro."
+
+msgid "Assembling the staging copy..."
+msgstr "Montando a cópia de preparação..."
+
+msgid "Assembling the staging copy: {1} / {2}"
+msgstr "Montando a cópia de preparação: {1} / {2}"
+
+msgid "Transfer"
+msgstr "Transferir"
+
+msgid "Pushing to the phone..."
+msgstr "Enviando para o celular..."
+
+msgid "The push failed; its last lines are above."
+msgstr "O envio falhou; as últimas linhas estão acima."
+
+msgid "The sync script did not reach the phone."
+msgstr "O script de sincronização não chegou ao celular."
+
+msgid "Copying into the app..."
+msgstr "Copiando para o aplicativo..."
+
+msgid "Copying into the app: {1} / {2}"
+msgstr "Copiando para o aplicativo: {1} / {2}"
+
+msgid "Sent: {1} copied, {2} skipped, {3} failed."
+msgstr "Enviado: {1} copiados, {2} pulados, {3} com falha."
+
+msgid "The copy ran."
+msgstr "A cópia foi concluída."
+
+msgid "The copy failed; its last lines are above."
+msgstr "A cópia falhou; as últimas linhas estão acima."
+
+msgid "No checkout found: the build and the bake need the Meitou repository."
+msgstr "Nenhum checkout encontrado: a compilação e o assado precisam do repositório do Meitou."
+
+msgid "The .NET SDK was not found: install it to build."
+msgstr "SDK do .NET não encontrado: instale-o para compilar."
+
+msgid "Failed: {1}"
+msgstr "Falha: {1}"
