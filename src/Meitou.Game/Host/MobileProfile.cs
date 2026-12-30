@@ -8,9 +8,10 @@ namespace Meitou.Game.Host;
 /// The Android boot's graphics profile (docs/android-port.md "Performance"): the <see cref="QualityTiers.LowPreset">Low quality tier</see>,
 /// applied through the preset tables themselves, with the start-up-only keys the tier tables cannot carry. It applies to a fresh or reset
 /// config (<see cref="Applies"/>, the one the desktop starts at High) and is session-only as to graphics: nothing here reads or writes
-/// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. The one key it
-/// persists is the frame cap (<see cref="ApplyFrameLimit"/>), which is not graphics and must outlive the boot to be editable. Both entry
-/// points sit on paths only the Android host reaches (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a desktop run cannot change.
+/// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. The keys it persists are the
+/// frame cap and the camera turn rate (<see cref="ApplyFrameLimit"/>, <see cref="ApplyCameraRotateSpeed"/>), which are not graphics and must outlive the
+/// boot to be editable. Both entry points sit on paths only the Android host reaches (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a
+/// desktop run cannot change.
 /// </summary>
 static class MobileProfile
 {
@@ -42,6 +43,21 @@ static class MobileProfile
     /// itself, so the phone's cap never rewrites a chosen value (and an explicit 150 reads as untouched).
     /// </summary>
     static readonly int DesktopFrameFps = new UserConfig().FpsLimit;
+
+    /// <summary>
+    /// The camera turn rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultRotateSpeed">6</see> doubled. The
+    /// twist feed tops out at one rotate-key hold a frame, so a wrist turning faster than ~0.9° a frame already ran the camera at the key's own pace and
+    /// no feeding rule could catch up (the pace's own history: 0.9° per hold, then 0.72°, then 0.48°, with the user still asking for more — the phone
+    /// report of 2026-12-30, "make rotation 2x faster"); the camera's degrees per key-second is the only lever left, and the slider carries it to 50.
+    /// A finger's twist is range-limited where a mouse stroke is not, which is why the phone doubles the game's rate rather than the desktop. The key is
+    /// the settings' own Camera rotation speed (<see cref="UserConfig.CameraRotateSpeed"/>), so the menu edits the boot's default and an explicit value wins.
+    /// </summary>
+    const float MobileCameraRotateSpeed = 2 * Data.World.KenshiCamera.DefaultRotateSpeed;
+
+    /// <summary>
+    /// The value <see cref="UserConfig.CameraRotateSpeed"/> holds on a config whose Camera rotation speed no one moved, same rule as <see cref="DesktopFrameFps"/>.
+    /// </summary>
+    static readonly float DesktopCameraRotateSpeed = new UserConfig().CameraRotateSpeed;
 
     /// <summary>
     /// Whether the profile applies to <paramref name="config"/>: no graphics saved at all — the fresh or reset config the desktop would
@@ -77,6 +93,19 @@ static class MobileProfile
         config.FpsLimit = MobileFrameFps;
         config.Save();
         Console.WriteLine($"android   settings: frame limit {MobileFrameFps} saved for the phone");
+    }
+
+    /// <summary>
+    /// The phone's camera turn rate on a fresh config: the Camera rotation speed key set to <see cref="MobileCameraRotateSpeed"/> and saved as
+    /// <see cref="ApplyFrameLimit"/> saves the cap, so the settings menu shows and edits the boot's default and an explicit value always wins.
+    /// </summary>
+    internal static void ApplyCameraRotateSpeed(UserConfig config)
+    {
+        if (config.CameraRotateSpeed != DesktopCameraRotateSpeed) return;
+
+        config.CameraRotateSpeed = MobileCameraRotateSpeed;
+        config.Save();
+        Console.WriteLine($"android   settings: camera rotation speed {MobileCameraRotateSpeed} saved for the phone");
     }
 
     /// <summary>

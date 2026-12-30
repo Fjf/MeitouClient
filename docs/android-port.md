@@ -199,7 +199,8 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   notch per 200 px whenever the pair's net spread clears the recognizer's 15 px pinch gate, before either lock and during either one. Pan
   presses the move actions' own keys per axis. Every frame of a not-yet-muted hold spends its twist degrees on the rotate actions' own keys
   (Q / E) at one frame's hold per **0.48°** — a third of the key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns
-  nearly twice as fast as the fingers turn (1:1 felt sluggish, and the `0.72°` first cut still lagged the user's turns). The direction is the
+  nearly twice as fast as the fingers turn (1:1 felt sluggish, and the `0.72°` first cut still lagged the user's turns).
+   A fresh phone config also doubles the key's own step (the settings' Camera rotation speed starts at **12**, `MobileProfile`; the phone-only "make rotation 2x faster" of 2026-12-30 - one hold a frame is the most any feeding gives, so the camera's degrees per key-second is the lever), and the menu's slider edits it. The direction is the
   camera's, not the fingers': a screen-clockwise twist presses its **rotate-right** key, so the world swings the other way under the fingers
   the way a map app's two-finger turn reads. **Observed** (recognizer probe and builds, 2026-12-30): latch, gate and paces are probe-proved
   and tuned from the phone's first look round; a real two-finger stroke still waits for a hand on the S25, adb injecting one pointer only.

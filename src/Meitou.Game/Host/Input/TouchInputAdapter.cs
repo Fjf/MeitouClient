@@ -222,7 +222,10 @@ public sealed class TouchInputAdapter
     /// Degrees of finger twist that spend one frame's hold of a rotate key: the key's own step (at <c>KenshiCamera.YawKeyInput</c> 9 and
     /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, and spending the hold at <c>0.48°</c> — a third of
     /// that — turns the camera nearly twice as fast as the fingers turn: the phone's pacing choice after a look round found <c>0.72°</c>
-    /// (a quarter over 1:1) still a lagging turn. Tunable.
+    /// (a quarter over 1:1) still a lagging turn. The phone's fresh config doubles the key's own step itself
+    /// (<see cref="MobileProfile.MobileCameraRotateSpeed"/>), so every degree of twist spends the same holds and the camera turns 2x on top
+    /// (the user's "make rotation 2x faster" of 2026-12-30); cutting this pace further on top of that doubling would only overshoot slow
+    /// turns, since one hold a frame is the most any feeding gives. Tunable.
     /// </summary>
     const float TwistDegreesPerHold = 0.48f;
 
