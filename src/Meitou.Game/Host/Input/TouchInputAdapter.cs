@@ -26,8 +26,8 @@ enum TouchPhase
 
 /// <summary>
 /// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> decides it: the answers the engine gets from touch for
-/// the mouse's other tools. TwoFingerPan and PinchZoom are recognized; LongPress is the right button a still finger would answer with and
-/// is not recognized yet.
+/// the mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; LongPress is the right button a still finger would
+/// answer with and is not recognized yet.
 /// </summary>
 public enum TouchGesture
 {
@@ -45,6 +45,11 @@ public enum TouchGesture
     /// Two fingers spreading or closing: the zoom the wheel's notches do.
     /// </summary>
     PinchZoom,
+
+    /// <summary>
+    /// Two fingers turning about their midpoint: the camera's turn, what the rotate keys (Q and E by default) do.
+    /// </summary>
+    TwoFingerTwist,
 
     /// <summary>
     /// A finger held still: the right button (Command), the mouse's other click. Not recognized yet.
@@ -68,8 +73,10 @@ readonly record struct TouchPointer(TouchPhase Phase, int PointerId, float X, fl
 /// <see cref="Cameras.StrategyCamera"/> reads for its keys and edges, fed here by injecting the keys the pan actions are bound to, so the
 /// engine's pan speed and every consumer of those keys stay untouched) and zooms through
 /// <see cref="InputState.AddWheel"/>, the wheel the camera's
-/// zoom consumes. A single finger's drag depends on <see cref="Mode"/>: a selection drag is the held left button as the mouse has it, a
-/// camera drag pans instead, and a tap is a click in both — as is every touch that lands on the interface, which is why the interface
+/// zoom consumes; a third gesture turns the camera on the rotate actions' own keys, injected as the pan injects its own and paced by the
+/// fingers' accumulated angle. A single finger's drag depends on <see cref="Mode"/>: a selection drag is the held left button as the
+/// mouse has it, a camera drag pans instead, and a tap is a click in both — as is every touch that lands on the interface, which is why
+/// the interface
 /// stays operable in either mode. Reports arrive on the app's UI thread through the static entries below (Mono.Android types never cross
 /// the seam: finger ids and view pixels only); the game loop calls <see cref="Advance"/> once per frame on the engine's thread, and the
 /// queue is the only state the two threads share besides the mode.
@@ -219,6 +226,13 @@ public sealed class TouchInputAdapter
     const float PinchPixelsPerNotch = 200f;
 
     /// <summary>
+    /// Degrees of finger twist that spend one frame's hold of a rotate key: the key's own step (at <c>KenshiCamera.YawKeyInput</c> 9 and
+    /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, so a slower twist turns the camera about as far as
+    /// the fingers turned and a faster one holds the key at the desktop's own rotate speed. Tunable.
+    /// </summary>
+    const float TwistDegreesPerHold = 0.9f;
+
+    /// <summary>
     /// Pixels a frame's drag must move an axis for that axis's pan key to press: a still or drifting finger releases the keys (the camera
     /// stops), moving presses them again. Smaller than the recognizer's dead zone on purpose — the dead zone decides what the fingers are
     /// doing once, this only asks how hard they are moving now.
@@ -258,6 +272,18 @@ public sealed class TouchInputAdapter
     /// The keys the four pan actions are bound to, resolved at a pan's start (<see cref="ResolvePanKeys"/>); null when that gesture has none.
     /// </summary>
     Key? _panForward, _panBack, _panLeft, _panRight;
+
+    /// <summary>
+    /// The keys the two rotate actions are bound to, resolved at a multi-finger gesture's start (<see cref="ResolveTwistKeys"/>); null when
+    /// that gesture has none.
+    /// </summary>
+    Key? _rotateLeft, _rotateRight;
+
+    /// <summary>
+    /// Twist degrees banked since the rotate key last pressed, the fractional accumulator <see cref="SteerTwistKeys"/> spends one hold at a
+    /// time (pinch's notches' shape for the angle). Engine thread only.
+    /// </summary>
+    float _twistCarryDeg;
 
     /// <summary>
     /// An adapter over one live host; made by <see cref="Advance"/> the first time that host asks for its frame.
@@ -476,6 +502,7 @@ public sealed class TouchInputAdapter
 
         _gesture = SingleGesture.Multi;
         ResolvePanKeys();
+        ResolveTwistKeys();
     }
 
     /// <summary>
@@ -496,7 +523,8 @@ public sealed class TouchInputAdapter
     /// (camera speed · boom / 600), leash, bounds and follow-clears included, exactly as the desktop's arrow keys get it; the direction
     /// quantizes per axis to what the keys offer, and the world follows the finger. The pinch's spread change goes through
     /// <see cref="InputState.AddWheel"/> at <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
-    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. No gesture, or a
+    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. The twist's
+    /// angle goes to <see cref="SteerTwistKeys"/>, which spends it on the rotate actions' own keys. No gesture, or a
     /// cover or no session, releases the keys and the feeds stop.
     /// </summary>
     void EndFrame()
@@ -504,6 +532,7 @@ public sealed class TouchInputAdapter
         InputState? input = _host.Session?.Input;
         var pan = default(PanKeys);
         float pinch = 0f;
+        float twist = 0f;
 
         if (input is not null && !_host.Transitions.Covered)
         {
@@ -514,12 +543,14 @@ public sealed class TouchInputAdapter
                 {
                     case TouchGesture.TwoFingerPan: pan = Direction(_recognizer.TakeMeanDelta()); break;
                     case TouchGesture.PinchZoom: pinch = _recognizer.TakeSpreadDelta(); break;
+                    case TouchGesture.TwoFingerTwist: twist = _recognizer.TakeTwistDelta(); break;
                 }
             }
         }
 
         if (pinch != 0f) input!.AddWheel(pinch / PinchPixelsPerNotch);
         SteerPanKeys(input, pan);
+        SteerTwistKeys(input, twist);
     }
 
     /// <summary>
@@ -547,6 +578,27 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
+    /// Spends the frame's twist on the rotate keys, one <see cref="TwistDegreesPerHold"/> at a time: the angle banks in the carry (pinch's
+    /// fractional notches' shape), the key presses while the carry holds a full hold and the hold is then spent, so a slow twist pulses the
+    /// key and a fast one holds it every frame — the engine integrates its own turn from there, smoothing included. The carry clamps to one
+    /// hold, so a hard twist runs the key at the desktop's rotate speed but banks no spin for after the fingers stopped, and a stopped or
+    /// undecided gesture leaves at most one frame's press. Clockwise on the screen grabs the world with the fingers and turns it clockwise,
+    /// the camera orbiting left; a twist that is nothing, or no session, releases both keys.
+    /// </summary>
+    void SteerTwistKeys(InputState? input, float twistDeg)
+    {
+        if (input is null) return;
+
+        _twistCarryDeg = Math.Clamp(_twistCarryDeg + twistDeg, -TwistDegreesPerHold, TwistDegreesPerHold);
+        bool left = _twistCarryDeg >= TwistDegreesPerHold;
+        bool right = _twistCarryDeg <= -TwistDegreesPerHold;
+        if (left || right) _twistCarryDeg = 0f;
+
+        if (_rotateLeft is { } turnLeft) input.SetKey(turnLeft, left);
+        if (_rotateRight is { } turnRight) input.SetKey(turnRight, right);
+    }
+
+    /// <summary>
     /// Reads the keys the four pan actions are bound to now, at a pan's start, so a player's own bindings are what gets pressed; an action
     /// bound only to mouse or chords keeps a null key and pans nothing (a mouse-bound pan has no key to fake).
     /// </summary>
@@ -560,7 +612,19 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// The plain key a pan action is bound to, or null.
+    /// Reads the keys the two rotate actions are bound to now, at a multi-finger gesture's start, so a twist presses the player's own
+    /// bindings and the angle starts fresh; an action bound only to mouse or chords keeps a null key and rotates nothing.
+    /// </summary>
+    void ResolveTwistKeys()
+    {
+        if (_host.Session is not { } session) return;
+        _rotateLeft = PanKey(session.Bindings, InputAction.RotateLeft);
+        _rotateRight = PanKey(session.Bindings, InputAction.RotateRight);
+        _twistCarryDeg = 0f;
+    }
+
+    /// <summary>
+    /// The plain key a pan or rotate action is bound to, or null.
     /// </summary>
     static Key? PanKey(InputBindings bindings, InputAction action)
     {

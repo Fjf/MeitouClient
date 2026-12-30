@@ -5,9 +5,10 @@ namespace Meitou.Game.Host.Input;
 /// <summary>
 /// The multi-touch geometry of a touch screen, pure managed and on the engine's thread: it holds the fingers currently down (the first one
 /// tracked is the <see cref="PrimaryId"/> whose events move the game's pointer) and answers what the fingers did — how far the primary
-/// dragged, the mean movement of all fingers and their spread's change over the frame just ended, and which two-finger gesture the pair's
-/// motion has decided to. It applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in surface pixels, the same
-/// space it warps the pointer in) and steers the camera with its answers. Positions are kept since the fingers came down, so a decision and
+/// dragged, the mean movement of all fingers and their spread's and line angle's change over the frame just ended, and which two-finger
+/// gesture the pair's motion has decided to. It applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in
+/// surface pixels, the same space it warps the pointer in) and steers the camera with its answers. Positions are kept since the fingers
+/// came down, so a decision and
 /// a drag distance survive a frame with no events.
 /// </summary>
 sealed class TouchGestureRecognizer
@@ -18,6 +19,13 @@ sealed class TouchGestureRecognizer
     /// The bigger of the two nets decides, a tie to the pan, and the decision holds until every finger leaves.
     /// </summary>
     const float MultiDeadzonePx = 15f;
+
+    /// <summary>
+    /// Degrees the line between the first two fingers must turn about their centre before the gesture decides to twist, engine choice
+    /// matched to <see cref="MultiDeadzonePx"/>: at the pair's typical ~90 px spread 10° is the ~15 px arc a finger already travels for the
+    /// pan or pinch to decide — a deliberate rotation, above the wobble of a turning pair.
+    /// </summary>
+    const float TwistStartDeg = 10f;
 
     /// <summary>
     /// The fingers down, in the order they came down; the first is the primary.
@@ -36,8 +44,8 @@ sealed class TouchGestureRecognizer
     Vector2 _lastPrimaryAt;
 
     /// <summary>
-    /// Where the fingers' centre was when the frame currently ending began (<see cref="TakeMeanDelta"/>), and their spread
-    /// (<see cref="TakeSpreadDelta"/>); both re-based when the second finger joins.
+    /// Where the fingers' centre was when the frame currently ending began (<see cref="TakeMeanDelta"/>), their spread
+    /// (<see cref="TakeSpreadDelta"/>) and their line angle (<see cref="TakeTwistDelta"/>); all re-based when the second finger joins.
     /// </summary>
     Vector2 _lastMeanAt;
 
@@ -47,7 +55,12 @@ sealed class TouchGestureRecognizer
     float _lastSpread;
 
     /// <summary>
-    /// The centre and spread the second finger found, the nets <see cref="Decide"/> measures against.
+    /// The first two fingers' line angle at the last <see cref="TakeTwistDelta"/>, degrees, see <see cref="_lastMeanAt"/>.
+    /// </summary>
+    float _lastTwistDeg;
+
+    /// <summary>
+    /// The centre, spread and line angle the second finger found, the nets <see cref="Decide"/> measures against.
     /// </summary>
     Vector2 _multiStartMean;
 
@@ -57,8 +70,14 @@ sealed class TouchGestureRecognizer
     float _multiStartSpread;
 
     /// <summary>
+    /// The line angle the second finger found, degrees, see <see cref="_multiStartMean"/>.
+    /// </summary>
+    float _multiStartTwistDeg;
+
+    /// <summary>
     /// What the fingers currently down are, decided as one: <see cref="TouchGesture.None"/> while they are a single finger or a pair still
-    /// inside the dead zone, <see cref="TouchGesture.TwoFingerPan"/> or <see cref="TouchGesture.PinchZoom"/> once decided.
+    /// inside the dead zone, <see cref="TouchGesture.TwoFingerPan"/>, <see cref="TouchGesture.PinchZoom"/> or
+    /// <see cref="TouchGesture.TwoFingerTwist"/> once decided.
     /// </summary>
     public TouchGesture MultiGesture { get; private set; }
 
@@ -83,8 +102,9 @@ sealed class TouchGestureRecognizer
     public Vector2 PrimaryPosition => Primary() is { } finger ? finger.At : default;
 
     /// <summary>
-    /// A finger went down. When this makes two, their gesture begins here (its centre and spread re-based), and whatever single-finger
-    /// press was on foot must be released before the gesture feeds anything; <see cref="InMulti"/> tells the caller when that is.
+    /// A finger went down. When this makes two, their gesture begins here (its centre, spread and angle re-based), and whatever
+    /// single-finger press was on foot must be released before the gesture feeds anything; <see cref="InMulti"/> tells the caller when that
+    /// is.
     /// </summary>
     public void PointerDown(int id, float x, float y)
     {
@@ -102,6 +122,7 @@ sealed class TouchGestureRecognizer
             MultiGesture = TouchGesture.None;
             _multiStartMean = _lastMeanAt = Mean();
             _multiStartSpread = _lastSpread = Spread();
+            _multiStartTwistDeg = _lastTwistDeg = TwistDeg();
         }
     }
 
@@ -170,14 +191,37 @@ sealed class TouchGestureRecognizer
     }
 
     /// <summary>
-    /// Decides the pair's gesture once its net travel or net spread change clears the dead zone; a tie, and everything below, waits.
+    /// The signed change of the first two fingers' line angle since the last call, degrees, positive as the pair turns clockwise on the
+    /// screen (surface pixels, y down), folded to the shortest way round; zero while a single finger is down.
+    /// </summary>
+    public float TakeTwistDelta()
+    {
+        if (!InMulti) return 0f;
+        float angle = TwistDeg();
+        float delta = WrapDegrees(angle - _lastTwistDeg);
+        _lastTwistDeg = angle;
+        return delta;
+    }
+
+    /// <summary>
+    /// Decides the pair's gesture once its net travel or net spread change clears the pixel dead zone or its net angle change clears
+    /// <see cref="TwistStartDeg"/>; the biggest net decides, a tie to the pan, and everything below waits. The angle competes only through
+    /// its own degree threshold, so a deliberate twist decides whatever pixel motion came with it (turning about a fixed centre travels no
+    /// centre and little spread) — degrees and pixels are never compared below that gate.
     /// </summary>
     void Decide()
     {
         float travel = Vector2.Distance(Mean(), _multiStartMean);
         float spread = MathF.Abs(Spread() - _multiStartSpread);
-        if (travel < MultiDeadzonePx && spread < MultiDeadzonePx) return;
-        MultiGesture = spread > travel ? TouchGesture.PinchZoom : TouchGesture.TwoFingerPan;
+        float twist = MathF.Abs(WrapDegrees(TwistDeg() - _multiStartTwistDeg));
+        if (travel < MultiDeadzonePx && spread < MultiDeadzonePx && twist < TwistStartDeg) return;
+
+        if (twist >= TwistStartDeg && twist > travel && twist > spread)
+        {
+            MultiGesture = TouchGesture.TwoFingerTwist;
+            _lastTwistDeg = TwistDeg(); // the degrees that bought the decision are not the first frame's to spend
+        }
+        else MultiGesture = spread > travel ? TouchGesture.PinchZoom : TouchGesture.TwoFingerPan;
     }
 
     /// <summary>
@@ -199,6 +243,29 @@ sealed class TouchGestureRecognizer
     /// The distance between the first two fingers down (a third finger joins a decided gesture without changing it).
     /// </summary>
     float Spread() => _fingers.Count < 2 ? 0f : Vector2.Distance(_fingers[0].At, _fingers[1].At);
+
+    /// <summary>
+    /// The angle of the line between the first two fingers down, degrees, in screen space (y down), so it grows as the pair turns
+    /// clockwise on the screen.
+    /// </summary>
+    float TwistDeg()
+    {
+        if (_fingers.Count < 2) return 0f;
+        var from = _fingers[0].At;
+        var to = _fingers[1].At;
+        return MathF.Atan2(to.Y - from.Y, to.X - from.X) * (180f / MathF.PI);
+    }
+
+    /// <summary>
+    /// An angle difference folded to (-180, 180] degrees, the shortest way round.
+    /// </summary>
+    static float WrapDegrees(float degrees)
+    {
+        degrees %= 360f;
+        if (degrees > 180f) degrees -= 360f;
+        if (degrees <= -180f) degrees += 360f;
+        return degrees;
+    }
 
     /// <summary>
     /// The slot of the finger with this id, -1 for none.
