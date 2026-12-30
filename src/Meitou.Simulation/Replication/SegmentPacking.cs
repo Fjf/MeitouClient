@@ -31,12 +31,8 @@ public static class SegmentPacking
     const int DeltaMinLength = 256;
 
     /// <summary>
-    /// Level one keeps compression work low on the fan-out threads.
-    /// </summary>
-    static readonly CompressionOptions Options = new(1);
-
-    /// <summary>
-    /// A native compression context reused by its worker across sends.
+    /// A native compression context reused by its worker across sends. Its level-one options are made with the first compressor of a thread,
+    /// never with the class: their own construction reaches into the native library, and a class whose initializer throws is unusable from then on.
     /// </summary>
     [ThreadStatic]
     static Compressor? s_compressor;
@@ -53,6 +49,12 @@ public static class SegmentPacking
     const int WorthPercent = 90;
 
     /// <summary>
+    /// Whether the native Zstandard library is missing (the Android package ships no <c>libzstd.so</c>): payloads then go on the wire as they
+    /// are, and a packed one cannot be read. Probed once, at the first compression attempt, never again.
+    /// </summary>
+    static bool s_zstdMissing;
+
+    /// <summary>
     /// <paramref name="bytes"/> packed when that makes them clearly smaller, else as they are.
     /// </summary>
     public static PackedSegment Pack(byte[] bytes) => Pack(bytes, MinLength);
@@ -63,18 +65,36 @@ public static class SegmentPacking
     internal static PackedSegment PackDelta(byte[] bytes) => Pack(bytes, DeltaMinLength);
 
     /// <summary>
-    /// Tries the chosen compression settings and keeps the original bytes if the saving is too small.
+    /// Tries the chosen compression settings and keeps the original bytes if the saving is too small — or when the native library is missing
+    /// (<see cref="s_zstdMissing"/>), which the first such throw records once.
     /// </summary>
     static PackedSegment Pack(byte[] bytes, int minimum)
     {
-        if (bytes.Length < minimum) return new PackedSegment(bytes, false);
+        if (bytes.Length < minimum || s_zstdMissing) return new PackedSegment(bytes, false);
 
+        try
+        {
+            return PackCompressed(bytes);
+        }
+        catch (Exception e) when (e is DllNotFoundException or TypeInitializationException { InnerException: DllNotFoundException })
+        {
+            s_zstdMissing = true;
+            Console.WriteLine("zstd      the native library is missing: segments go on the wire unpacked");
+            return new PackedSegment(bytes, false);
+        }
+    }
+
+    /// <summary>
+    /// The payload <paramref name="bytes"/> packed, by the default packer's settings; the scratch array comes from the pool.
+    /// </summary>
+    static PackedSegment PackCompressed(byte[] bytes)
+    {
         int maxLength = WireWriter.VarUIntLength((ulong)bytes.Length) + Compressor.GetCompressBound(bytes.Length);
         var scratch = ArrayPool<byte>.Shared.Rent(maxLength);
         try
         {
             int head = WriteVarUInt(scratch, bytes.Length);
-            var compressor = s_compressor ??= new Compressor(Options);
+            var compressor = s_compressor ??= new Compressor(new CompressionOptions(1));   // level one keeps compression work low on the fan-out threads
             int written = compressor.Wrap(bytes, scratch.AsSpan(head));
 
             int total = head + written;
@@ -100,15 +120,21 @@ public static class SegmentPacking
         if (length > MaxUnpacked) throw new WireException("A packed segment unpacks to more than the message limit.");
 
         var bytes = new byte[(int)length];
-        var decompressor = s_decompressor ??= new Decompressor();
         try
         {
+            var decompressor = s_decompressor ??= new Decompressor();
             int written = decompressor.Unwrap(packed[at..], bytes.AsSpan(), bufferSizePrecheck: false);
             if (written != bytes.Length) throw new WireException("A packed segment does not unpack to its length.");
         }
         catch (ZstdException)
         {
             throw new WireException("Invalid Zstandard segment.");
+        }
+        catch (Exception e) when (e is DllNotFoundException or TypeInitializationException { InnerException: DllNotFoundException })
+        {
+            // A peer compressed what this platform cannot read (no native library): the wire's own failure, not the thread's.
+            s_zstdMissing = true;
+            throw new WireException("A packed segment cannot be read without the native Zstandard library.");
         }
 
         return bytes;

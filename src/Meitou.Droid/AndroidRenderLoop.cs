@@ -43,6 +43,13 @@ sealed class AndroidRenderLoop : IAndroidSurfaceHost, IDisposable
     /// <inheritdoc/>
     public event Action? SizeChanged;
 
+    /// <summary>
+    /// Raised when the engine returned on its own while the surface still lived: the game asked to end (its exit button), so the app should
+    /// close its window with it. Not raised for a teardown the Activity drives (surfaceDestroyed disposes the loop first, clearing the flag);
+    /// raised on the engine thread.
+    /// </summary>
+    internal event Action? GameExited;
+
     AndroidRenderLoop(nint anativeWindow, int width, int height)
     {
         _window = anativeWindow;
@@ -96,6 +103,10 @@ sealed class AndroidRenderLoop : IAndroidSurfaceHost, IDisposable
         {
             int exit = AndroidEngine.Run(this);
             Console.WriteLine($"droid   engine ended, exit {exit}");
+
+            // The engine loop stopped while nothing had asked for it: the game's own exit, so the window goes with it. A Dispose racing this
+            // only adds a Finish to its own teardown, which costs nothing.
+            if (_running) GameExited?.Invoke();
         }
         catch (Exception e)
         {

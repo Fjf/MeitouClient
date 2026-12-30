@@ -13,8 +13,8 @@ namespace Meitou.Droid;
 /// <summary>
 /// The only Activity and the launcher: full-screen landscape, the screen kept on, one SurfaceView filling the window. The engine lives with
 /// that surface — booted on its surfaceCreated, stopped before its surfaceDestroyed, its swapchain remade for surfaceChanged — and runs on a
-/// thread of its own (<see cref="AndroidRenderLoop"/>). The app itself only sets the engine's environment (<see cref="PrepareEngine"/>) and
-/// hands the surface over; menus and controls come later.
+/// thread of its own (<see cref="AndroidRenderLoop"/>). The app itself only sets the engine's environment (<see cref="PrepareEngine"/>), hands
+/// the surface over and closes with the game's own exit; the menus and controls are the engine's.
 /// </summary>
 [Activity(Label = "Meitou", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar.Fullscreen",
     ScreenOrientation = ScreenOrientation.Landscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
@@ -46,7 +46,8 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     }
 
     /// <summary>
-    /// The surface exists: its ANativeWindow starts the engine thread, which boots the device and the loading screen on it.
+    /// The surface exists: its ANativeWindow starts the engine thread, which boots the device and the loading screen on it. The game ending on
+    /// its own (its exit button) closes the Activity too; a teardown the Activity drives never reaches that notice.
     /// </summary>
     public void SurfaceCreated(ISurfaceHolder? holder)
     {
@@ -56,6 +57,7 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
         var frame = holder!.SurfaceFrame;
         _loop?.Dispose();
         _loop = AndroidRenderLoop.Start(WindowHandle(surface), frame?.Width() ?? 0, frame?.Height() ?? 0);
+        _loop.GameExited += () => RunOnUiThread(Finish);
     }
 
     /// <summary>

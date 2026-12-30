@@ -56,6 +56,11 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     bool _worldBooted;
 
     /// <summary>
+    /// The game asked to end (the exit button): the frames stop and the app closes its window with the loop.
+    /// </summary>
+    bool _quit;
+
+    /// <summary>
     /// The frames drawn (for the log lines).
     /// </summary>
     long _frames;
@@ -66,7 +71,8 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     readonly Stopwatch _clock = new();
 
     /// <summary>
-    /// Opens the device, shows the loading screen, boots the world behind it, draws frames until the surface goes, and releases the device; the exit code.
+    /// Opens the device, shows the loading screen, boots the world behind it, draws frames until the surface goes or the game ends, and releases
+    /// the device; the exit code.
     /// </summary>
     internal int Run()
     {
@@ -160,6 +166,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             Ui.Mobile.MobileSlots.Attach(host.Config);
             Ui.Mobile.MobileControls.Active = TouchInputAdapter.DragModeControls.Instance;
             ApplyMobileProfile();
+            ConnectScreenActions();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
             PrecompileActiveShaders();
         }
@@ -224,6 +231,28 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     }
 
     /// <summary>
+    /// The interface's actions — the other loops' screen-action hookup, whose absence left the title and menu buttons dead on the phone: the
+    /// save, load, new game, feedback and main-menu requests go to the host; the exit button ends the run. The options button is left: the phone
+    /// has no settings menu to open (the desktop's is made for keyboard and mouse), which the tap says in the log.
+    /// </summary>
+    void ConnectScreenActions()
+    {
+        host.Player.ScreenAction += OnScreenAction;
+    }
+
+    /// <summary>
+    /// One action of the game's screens: the host takes its part (<see cref="HostInput.TakeScreenAction"/>); the run's end stops the frames and
+    /// the app closes its window with them.
+    /// </summary>
+    void OnScreenAction(MyGuiEvent e)
+    {
+        var rest = host.Input.TakeScreenAction(e);
+        if (rest == HostInput.ScreenActionRest.Options)
+            Console.WriteLine("android   options: the phone has no settings menu to open yet");
+        else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
+    }
+
+    /// <summary>
     /// The scene the host reads itself, awaited with loading frames; false when it could not be read.
     /// </summary>
     bool ReadScene()
@@ -270,13 +299,13 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     #region Frames
 
     /// <summary>
-    /// Frames until the surface goes: the game's once the world booted, the loading screen's own while it waits or failed.
+    /// Frames until the surface goes or the game asks to end: the game's once the world booted, the loading screen's own while it waits or failed.
     /// </summary>
     void RunFrames()
     {
         double nextBeat = HeartbeatSeconds;
         double last = _clock.Elapsed.TotalSeconds;
-        while (!surface.IsClosed)
+        while (!_quit && !surface.IsClosed)
         {
             TouchInputAdapter.Advance(host);
             double now = _clock.Elapsed.TotalSeconds, dt = Math.Min(now - last, 0.25);
