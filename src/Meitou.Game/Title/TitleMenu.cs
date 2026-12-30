@@ -141,9 +141,12 @@ sealed class TitleMenu(PlayerInterface player)
     Lazy<RgbaImage?>? _titleLogo;
 
     /// <summary>
-    /// The kit's scale for this frame: 1 at 900 pixels high.
+    /// The kit's scale for this frame: 1 at 900 pixels high, the Interface scale's on top — the phone's factor rides it (the same seam the baked
+    /// captions ride, docs/android-port.md "Mobile HUD"), so the column is finger-sized there and the desktop setting sizes it as it does the
+    /// windows. <see cref="MenuLayout"/> anchors the stack at the screen's bottom-left and its texts take their size from this scale, so plates,
+    /// art and labels stay one design however large it runs.
     /// </summary>
-    float MenuScale => player.Height / 900f;
+    float MenuScale => player.Height / 900f * player.InterfaceScale;
 
     /// <summary>
     /// Button <paramref name="name"/>'s eased hover progress (0..1), moved towards <paramref name="hovered"/> over 0.16 s.

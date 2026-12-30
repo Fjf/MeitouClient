@@ -71,9 +71,22 @@ sealed class AdvancedOptions(PlayerInterface player)
         var root = player.FaithfulScreens.Layout(id).Roots[0];
         var size = root.Position.RelativeTo(new(0, 0, player.Width, player.Height), root.RealPosition);
         float scale = player.UiScale;
-        float width = Math.Min(size.Width, player.Width - 24);
-        float mainHeight = Math.Min(size.Height, player.Height - 24);
-        float extra = AdvancedOpen ? Math.Max(0, Math.Min(player.Height * .43f, player.Height - 24 - mainHeight)) : 0;
+        // The panels' rects ride the Interface scale as their baked captions and the load/save windows do (docs/android-port.md "Mobile HUD"):
+        // at 1 every term is today's exactly.
+        float k = player.InterfaceScale;
+        float width = Math.Min(size.Width * k, player.Width - 24);
+        float mainHeight = Math.Min(size.Height * k, player.Height - 24);
+        float extra = AdvancedOpen ? Math.Max(0, Math.Min(player.Height * .43f * k, player.Height - 24 - mainHeight)) : 0;
+
+        // Scaled up, the two panels do not stack on a short screen (the phone): the window yields room to the options panel, whose rows must
+        // carry the scaled text, down to a third of the room for itself.
+        if (AdvancedOpen && k > 1)
+        {
+            float want = player.Height * .43f * k;
+            float give = Math.Min(Math.Max(0f, want - extra), Math.Max(0f, mainHeight - (player.Height - 24) * .35f));
+            mainHeight -= give;
+            extra += give;
+        }
         float x = Math.Min(player.Width * (player.TitleOpen || id == "import" ? 0.5f : 0.6f), player.Width - width);
         float y = Math.Min(player.Height * 0.05f, Math.Max(0, player.Height - mainHeight - extra));
 
