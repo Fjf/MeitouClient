@@ -68,6 +68,27 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   writable files dir, so the engine's usual log tee writes `log.txt` there while `Console.Out` (the logcat writer) is its other half.
 - `AndroidEngine.Run` (`Host/`) is the entry: `GameInstall.Locate` against `KENSHI_PATH` (exit 1 without `data/gamedata.base`), then the world
   boot in Faithful UI mode with `NoPrecompile` (`AndroidGameLoop`: the scene read and `GameBoot` behind the loading screen, then game frames).
+- The loop hooks the interface's screen actions to the host as the other loops do (`ConnectScreenActions`): saves, loads, new games and main-menu
+  and feedback requests are the host's, and the exit button ends the run — `AndroidRenderLoop.GameExited` (an engine return while the surface
+  still lives) closes the Activity with it. The options button logs its verdict: the phone has no settings menu to open yet.
+- The game frame runs the character editor's three steps (`EditorCamera`, `OpenPendingEditor`, `ResumeAfterCreation`) beside the camera's per-frame
+  apply, as the desktop's `PlaceSceneCameras` does: a new game opens the creation editor on the squad once its world is there, and closing it warms
+  the world. **Verified** on the S25: NEW GAME opens the faithful creation editor (tabs, sliders, CONFIRM all touch-operable; a slider's thumb drags
+  and its arrows step).
+- The same per-frame steps carry `TitleScreen.ApplyTitleCamera`: while the title shows it swaps the character renderer's source to the title's
+  staged actors, and the desktop's every-frame call is what hands the gameplay source back when the title closes. Left out of the Android loop,
+  the swap never returned and no world character ever drew: the title's few parked actors were all the renderer listed, far off-screen.
+  **Verified** on the S25: after a Quickload the bar at The Hub filled with patrons and Flick's roster portrait drew his face.
+- The frame calls `CameraSync.UpdateView(width, height)` before the interface draws, as `GameLoop` does: it hands the interface the picking view
+  (`ViewProjection`), the eye's ground height and the frame size it projects with. Left out, the interface kept its defaults — the eye at `Vector3.Zero`
+  and an identity `ViewProjection` — and every world-projected UI died on the phone: the name tags and task bars' range check measured ~49 000 units
+  from the origin (over the original's tag range of ~10 954) and projected to absurd pixels, so the tag pass was dead; the probe that showed it logged
+  `eye-dist2=2.53e9, project=-58701600,-902382 of 2340x1080`. Faithful behaviour is restored, not special-cased: the tags are the desktop's own
+  `StealthView` pass and scale with the mobile UI scale like every other control, through `player.UiScale` (`Height / 1080 × InterfaceScale`, the
+  mobile factor inside `InterfaceScale`). **Verified** on the S25: after a Quickload the selected character walks with the white bracketed name
+  (`[Flick]`) centred over its head at the mobile scale, the `[Mu]`-style clan tag rides under it in multiplayer, and the idle names show grey
+  — as on the desktop; screenshots `docs/images/android-nametags-before.png` (nothing over the characters) and
+  `docs/images/android-nametags-after.png`.
 - Android's base directory has no content tree, so Meitou's own loose assets (the ones the desktop build copies beside the exe: `Assets/Christmas`,
   `Assets/Kenshmas`, `locale/`) must sit under the files dir with the names the code asks for (`Assets/Christmas`, capital: the Linux filesystem is
   case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).
@@ -94,42 +115,125 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 ## Mobile HUD
 
 - The Android boot sets `PlayerInterface.MobileUi` once (the loop's `BootWorld`; the property logs `android   ui: mobile scale 2`). The flag rides a
-  factor (`MobileUiScale`, 2) onto the Interface scale setting through the `InterfaceScale` getter, so everything that setting already drives — the
-  faithful screens and their `WindowScale`, the title menu, tooltips, the settings window, the painter's text — grows along the desktop's own
-  Interface-scale path while the saved config value never changes. The classic HUD keeps its `HudScale` clamp (to 100%): its layout panels stay at
-  their 1080p size, and the phone's own widgets carry their own `UiControl.InterfaceScale` mark and pixel-sized text (`FontPixels`), so the cluster's
-  finger sizes hold whatever the setting is. Desktop runs never set the flag; every path is then today's exactly. **Observed** (builds only,
-  2026-12-29): the three build gates pass; the sizes and text pixels are constants to tune in the phone's first look round.
+  factor (`MobileUiScale`, 2) onto the Interface scale setting through the `InterfaceScale` getter, and the saved config value never changes. What
+  rides that path is what the setting *paints* — baked captions and skinned text, tooltips, the settings window, `WindowScale` and the windows bound
+  through it (load and save, `FrontendScreens.PlaceSlotWindow`) — and the front-end screens' layout *rects*, which the code places at the same factor:
+  it turns the layouts' fractions and pixel sizes into screen rects times `InterfaceScale` wherever it sizes a screen itself — the Meitou title column
+  scales its whole kit with the setting (`TitleMenu.MenuScale`, anchored at its bottom-left so the stack grows up and stays on screen), and the New
+  game window and its options panel take the layout's size times the factor (`AdvancedOptions.BindAdvancedPanels`), the window yielding room to the
+  options panel (down to a third of it) where the two scaled no longer stack on a short screen. Plates and their baked captions therefore ride one
+  factor: a tap at a visible label presses that button. At scale 1 (every desktop run: only the Android boot sets the flag) every term is today's
+  exactly. The classic HUD keeps its `HudScale` clamp (to 100%): its layout panels stay at their 1080p size, and the phone's own widgets carry their
+  own `UiControl.InterfaceScale` mark and pixel-sized text (`FontPixels`), so the cluster's finger sizes hold whatever the setting is.
 - The mobile HUD (`Ui/Mobile/MobileHud`, the faithful in-game HUD only, under the same `UiVisible` rule as the HUD; finger-sized controls, 120 px on
   the 2400×1080 panel) is five elements:
-  - **Menu drawer** (top-left, a cogwheel disc): the hub for most one-tap actions — quicksave, quickload, build, floor up/down, help, server settings
-    (shown on a server), game settings and the game menu (whatever path the Escape binding opens: save, load, options, quit). Tapping the cog toggles
-    the drawer; another tap on a tile runs its action through the same bindings the desktop buttons use, and closes the drawer.
-  - **Time element** (top-right, its own compact plate): the clock and money the HUD binds, the pause toggle and the speed steps 0-3 (the lit one as
-    the HUD lights it), and to the right of the speed steps its own **drag-mode button** (crossed arrows panning, marquee box selecting; it reads and
-    toggles `Ui/Mobile/MobileControls.Active` (`IMobileControls`), the seam the touch workstream assigns its drag mode to; state shows as a brighter
-    fill and rim). Always visible; the clock and money move out of the old popup headers here.
+  - **Menu drawer** (top-left, a round **cog** button — `UiPainter`'s `MobileDisc`'s `cog` glyph): the hub for most one-tap actions, in a panel anchored
+    under the button and growing down/right: quicksave and quickload (the F5/F9 keys' own paths — the host menu's save where the game has no local
+    saves), build, the two floor arrows, help, **Feedback** (the report form the desktop's in-play button opens, reached by raising the same
+    `feedback-open` screen action — on the phone there is no in-play button, this tile is its entry; the host takes a screenshot before the form
+    opens, and the Android loop answers that by reading the frame's backbuffer back before presenting it), **Server** (shown only while a server connection offers it; it opens the settings window, which on a
+    connection is also where that server's world settings are read and edited — there is no separate in-play server-settings window), **Options**,
+    **Menu** (the Esc key's own path: close-all first, then the pause menu) and the inventory, map, squad and research windows. Tapping the cog toggles
+    the drawer; a tap on a tile runs its action through the same bindings the desktop buttons use, and closes the drawer.
+  - **Time & speed plate** (flush with the top-right corner, its own always-visible plate the painter fills — `UiPainter`'s `MobilePlate`, no MyGUI
+    skin involved): one row of buttons tall — the money right-aligned over the clock (both the very strings the classic HUD binds) at its left, the
+    pause toggle and the speed steps 0-3 beside it as the cluster's own square plates flush right (captions from the buttons' own speed table —
+    "II" for the pause, `1x/2x/5x`-style for the steps, never a layout's baked captions; the lit one as the HUD lights it, pause its first step),
+    each firing the same `TimeSpeedButton` action the classic buttons do. The plate reserves its width by the widest of the money line, the clock
+    line and the speed row, so no amount or date makes two texts share pixels; the header lines measure at the pixels the caption pass will paint
+    them at — their `FontPixels` size raised to the frame's minimum text size, as `UiPainter` raises them — and a measure that skipped the raise
+    came out under the painted width and the painter's `FitText` ellipsized the money. **Verified** on the S25: `c.1,000` and the clock draw in
+    full beside `II 1x 2x 5x`, and `MobileHud.TopRightBottom` sits at the plate's bottom. Both header lines wear the cluster's white caption ink
+    (`ClusterInk`, the discs' and roster names' white): the text box skin's ink they first took is dark, and dark on the plate's dark fill was
+    unreadable on the phone. The one-finger drag needs no mode switch (touch
+    gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is.
   - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
     and values the panel binds, in the game's own life-bar skins). The actions popup holds the squad orders — medic, rescue, rest, block, hold,
     passive, ranged (aim), sneak, taunt, the run/walk/crawl cycle, select all and attack move — each firing the same `InputAction` its desktop key or
     numpad binding does (numpad orders per `InputBindings`: block KP0, hold KP1, passive KP2, aim KP3, sneak KP4, taunt KP5, cycle run KP6, medic
     KP7/H, rescue KP8/J, rest L, ` = select all, X = attack move). Popups anchor at the bottom-left and grow up from the buttons; with both open the
     actions popup sits right of the stats popup (defined non-overlap); open state shows as a brighter disc fill and rim (fills and rims, never a side
-    bar).
-  - **Roster** (bottom-middle): the squad's portraits in a row; tapping a portrait selects that character, as the squad bar's portraits do.
-  - **Hotkey row** (bottom-right): three **bindable slots** in a triangle anchored at the corner — two along the bottom edge, the third nestled above
-    them — with a smaller **set switch** to their upper-right. A slot taps as its bound action's press and draws that action's **text caption**
-    (icon art may replace the text later, so caption painting is one named step); a press on its corner badge opens a picker listing the
-    mobile-suitable actions; four
-    sets cycle through the switch. The slots and sets persist in the user's config; a slot with no binding shows a `+` and only opens the picker.
-  - The panels all this replaces — the information group (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`) and every bottom-half
-    panel past `RightHudPanels` — are hidden by the bindings while the flag runs; the squad bar keeps its place unless an element sits in it, which it
-    then clears. The title and menu screens are untouched but ride the larger scale (the title's ~15 px buttons double with the window).
+    bar). The order toggles light as the orders panel lights them. Attack move has no armed state on the engine's side, so its tile arms
+    it: while armed a tap on open ground orders the desktop's Attack-move key plus right click (the move and its marker), one order per
+    tap, no formation drag; the tile stays lit until tapped again and follows the Attack-move option. (The still hold's right click, in the
+    touch gestures below, also quick-orders whatever it lands on.)
+  - **Roster** (bottom-middle, `Ui/Mobile/MobileRoster`): the squad bar's own cells (`PortraitBar.AddSquadCells`: plate, hurt state, the renderer's
+    portrait, name, selectable frame) laid out on a `MobilePlate` of the bar's grey flush with the bottom edge as the layout's bar is, in centred
+    rows of at most 8 cells between the corner zones and growing upward in further rows when the squad outgrows one, the members in the squad's own
+    order; a tap selects that character through the desktop's own path (`meitou:member` with the member's index, double-tap centres). The rows
+    shrink to stay between the corners; a one-cell squad looks exactly as the single row did. **Observed** on the S25 (one-cell squad): the bar
+    sits where the single row sat; the row's cell answers a drifting tap as a selection.
+  - **Hotkey row** (bottom-right, `Ui/Mobile/MobileSlots`): three **bindable slots** as a triangle anchored at the corner — B and C along the bottom
+    edge (C nearest the corner), A nestled above between them - and the smaller **set switch** disc at the cluster's top-right, its right edge with C's
+and its height tangent clear of A's rim (flush-above-C sat on A's rim and read as an overlap). Four sets of three; a bound
+    disc shows its action's picture and caption - `Ui/Mobile/MobileIcons` maps the actions to embedded game-icons.net art (`assets/mobile-icons`,
+    CC-BY 3.0 per its `LICENSES.md`) over the keybind list's `SettingsMenu.ActionLabel` text, word-wrapped to at most two readable lines
+    (`UiPainter.MaxTextLines`, shrinking before it ellipsizes); the floors, the pause and any control whose art is absent stay caption-only -
+    and a tap presses the action's plain key exactly as a desktop press does (`PlayerInterface.UiKey` first, then the input state's
+    press edge plus `GameHotkeys`, same-frame release). An empty disc's `+`, or a bound disc's rim badge, opens a picker of ~21 curated actions over a
+    screen-wide tap-outside catcher; a row rebinds (the slot's current action clears it). Bindings save to `UserConfig.MobileHotkeys`
+    (`meitou.user.json`, four sets of three `InputAction` names, unknown names dropped at load) and load at the world boot.
+  - The panels all this replaces — the information group (`InformationPanel`, `ExtendingPanel`, `MedicalPanel`, `BountyPanel`), the time/floor/speed
+    panels (`TimeMoneyPanel`, `FloorPanel`, `SpeedButtonsPanel`), the squad bar (`SquadPanel`: its squad tabs, its translucent page and its own
+    cells all go; the roster draws its cells itself) and every bottom-half panel past `RightHudPanels` — are hidden by the bindings while the flag
+    runs. A dark plate with a fading line across the bottom middle is not leftover layout but the game's own message roller (`MessageRoller`,
+    placed at the `MessagePanel` slot; `MessagePanel`, `TooltipPanel` and `TownPanel` hide of themselves on every faithful HUD). While the flag runs
+    the top-right banner stack starts under the time & speed plate (`MobileHud.TopRightBottom`) so no card lands on it; the phone shows no in-play
+    Feedback button at all (`FeedbackPanel.ShowFeedback` hides it: the corner is the plate's) and its drawer tile opens that form — the button is
+    kept on the title and menu screens. The mobile HUD touches no title or menu screen: those ride the seam's first bullet — hit rects at the same factor as their baked
+    captions — except the credits panel and the multiplayer dialog's options panel, which still take the layout's scale-1 fractions
+    (`FrontendScreens.BindCredits`, `AdvancedOptions.BindMultiplayerAdvancedPanel`).
 - Plates, buttons and bars are the game's own skins (`Kenshi_FloatingPanelSkin`, `Kenshi_Button1Skin`, `Kenshi_FloorArrow*Skin`,
-  `Kenshi_LifeBar*Skin`); discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type), so the HUD adds no art assets. New
-  captions go through `Loc.Tr` and every built-in catalog.
-- Two-finger gestures ride the injection path (the adapter injects the engine's own keys, so bindings and mods see them): pan (WASD), pinch = wheel
-  zoom, and twist about the pair's midpoint rotates the camera (`RotateLeft` / `RotateRight`, the Q / E actions).
+  `Kenshi_LifeBar*Skin`); discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type) and so are the time & speed plate
+  and its speed buttons, the roster's bar plate and the square cluster buttons (`UiPainter`'s `MobilePlate`: a rounded rect and its rim in the same
+  state colours, the time & speed plate drawn wholly in it because a skinned plate proved unreliable on the phone), so the HUD adds no art assets. Captions
+  reuse existing catalog keys; **Aim**, **Quicksave**, **Quickload** and an uncontexted **Rest** are hand-written entries added to every built-in
+  catalog.
+- Two fingers are the camera (`TouchGestureRecognizer` + `TouchInputAdapter`, driven by the Android loop's per-frame `Advance`), all through the
+  injection path (synthetic key/wheel state, so rebinding and mods see normal input). The pair's line-angle turn is **orthogonal**: every frame of
+  a two-finger hold spends its twist degrees on the rotate actions' own keys (Q / E) at one frame's hold per 0.72° — four fifths of the
+  key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns a quarter faster than the fingers turn (1:1 felt sluggish).
+  Turning the fingers turns the camera whatever else the fingers do. The direction is the camera's, not the fingers': a screen-clockwise twist
+  presses its **rotate-right** key, so the world swings the other way under the fingers the way a map app's two-finger turn reads. The pair separately decides
+  pan or pinch per press (the bigger net of centre travel or spread change past `MultiDeadzonePx` 15 px; an angle past `TwistStartDeg` 10°
+  decides a pure twist, which feeds neither) and the decision owns it until the last finger lifts. Pan presses the move actions' own keys per
+  axis; pinch injects a wheel notch per 200 px. **Observed** (builds and emulator only, 2026-12-29): thresholds and paces are tuning candidates
+  until the phone's first look round.
+- A **third finger takes the frame from the pair** (`TouchGesture.CameraPitch`): while three or more are down the pair's pan, pinch and twist
+  feeds all stop, and the centre's **vertical drag tilts the camera** on the pitch actions' own keys (`,` and `.` by default), one frame's key
+  hold spent per 3 px banked (the same accumulator shape as the twist's; a held tilt key is 12°/s, so a 200 px drag is ~13° of tilt and a
+  screen-height swipe covers the whole pitch range). Horizontal travel is nothing to it — pitch is vertical-only, yaw stays the pair's.
+  Dragging down the screen presses **pitch-down** (`camera_tilt+`, `,`): with the game's invert Y on (its default, and Meitou's) that is the
+  desktop's own mouse tilt-drag direction — the view gets **steeper**, the camera rising toward top-down; dragging up flattens it
+  (**Verified** against `StrategyCamera.TurnAndTilt` and [camera.md "Tilt"](formats/camera.md), and against the shipped key meanings).
+  The triple owns the gesture until every finger leaves (the pair it leaves behind drives nothing, as after a finished pair), and a fourth
+  finger joining or one leaving re-bases the centre without feeding a jump. **Observed** (recognizer probe only, 2026-12-30 — adb injects one
+  pointer, so a real three-finger stroke waits for a hand on the S25): a decided pair flips to the triple at the third finger's down, a 200 px
+  drag feeds exactly 200 px, a horizontal triple feeds 0, and join/leave mid-drag feeds no centre jump.
+- One finger is the game's own mouse, with two tolerances from the screen's density (the view's own `DisplayMetrics`; the boot logs the
+  pixels they came to once, for a misread tap to be checked against). A world press **waits for the finger to say what it means**: travel
+  within `TapSlopDp` (16 dp — ~42 px at the S25, double Android's own 8 dp slop: a held finger's wobble never clears it, a deliberate flick
+  clears it inside the flick) releases a **tap**, the click at the point through the mouse's own press/release, because the game's 5 px
+  `DragThreshold` inside the click cycle would else see that wobble first; the interface gets a press at once, so widgets keep their live
+  drag. Past the slop the stroke is a **selection marquee** for good: the game's press is synthesized at the original press point, so the box
+  spans the whole stroke rather than the pixels past a threshold, and the release runs the game's own selection drag — its release clicks
+  nothing. The furthest travel of the stroke decides (a wobble that came back does not make the stroke a tap again). There is no drag mode
+  to toggle: `TouchDragMode`, `MobileControls` and their HUD disc are gone; every drag is the marquee. **Verified** on the S25: adb swipes
+  with 8-14 px of drift land as taps (roster selection, ground click); a 400 px drag draws the live marquee box mid-stroke and its release
+  clicked nothing.
+- A finger held **still on the world** for `TouchInputAdapter.LongPressMs` (0.5 s) — its furthest travel under `LongPressSlopDp` (12 dp,
+  ~32 px at the S25: tighter than the tap slop, so a hold drifting with the skin becomes a marquee, never a surprise right click) — and
+  lifted answers with the **right button**: a quick right-click at the press point, the desktop's quick right button. The world press was
+  still waiting (the bullet above), so it fires as the right click alone — no left click travels with it to clear the selection behind the
+  order. The fire gate is the interface's own hit test: the faithful HUD's rects are HUD, not world. This gives the phone the desktop's
+  right-button verbs: the quick order on a target (trade with a trader, move on the ground) and the inventory's right-click verbs inside its
+  windows (buy one of a stock cell). The context menu's own 0.2 s held-right path is not fed by touch yet: the quick order is the phone's
+  right verb for now. **Verified** on the S25: a still hold (10 px of adb drift) on open ground logs the Move order in `log_actions.txt`
+  and leaves the selection standing.
+- A **tap on open ground while characters are selected** is a **Move order** to the point under the finger, not the left click (`WorldTapMoves`): a
+  right-button `Move` with the desktop's marker, the phone's tap-to-walk. It takes over the click cycle only when the squad is selected, the press
+  began on the world and the picking's `PickAt` finds nothing but ground under the tap; a tap on a character, an object or with no selection keeps
+  the normal click (inspect, select, clear).
 
 ## Soft keyboard
 
@@ -213,6 +317,9 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   replaced shipped no output backend at all (Observed, its strings).
 - FreeType ships in FreeTypeSharp's own AAR (`libfreetype.so`), `e_sqlite3` in SQLitePCLRaw's android runtime assets, and `libvulkan.so` is an
   AOSP public library — nothing to carry.
+- No `libzstd.so` rides with ZstdNet (Observed: `dlopen failed: library "libzstd.so" not found`, emulator, 2026-12-29): `SegmentPacking` probes
+  it once and runs unpacked — replays and replication work, only the wire's compression is gone. A packed segment a compressing peer sends
+  cannot be read there (a `WireException`, not a fault).
 - 16 KB page size: every `.so` in the APK is compliant (`p_align ≥ 0x4000`, `p_offset ≡ p_vaddr (mod 16384)` on every LOAD — measured per
   library against the installed `base.apk`, 2026-12-29) except XA's own `libmain.so` (0x1000, upstream tooling). The S25's install dialog
   still lists three libs as 'Unknown error': `extractNativeLibs=true` ships them DEFLATE-packed and the checker cannot parse compressed zip
