@@ -11,7 +11,7 @@ namespace Meitou.Game.Ui.Mobile;
 /// <summary>
 /// The phone's bindable hotkey discs (docs/android-port.md "Mobile HUD"): four sets of three slots anchored in the bottom-right corner as a
 /// triangle rather than a row — slots B and C side by side on the bottom edge (C nearest the corner), slot A nestled above between them, and the
-/// set switch's smaller disc at the cluster's top-right, its right edge with the discs' and its bottom clear of C's rim. A bound disc shows
+/// set switch's smaller disc at the cluster's top-right, its right edge with C's and its height clear of A's rim and C's badge. A bound disc shows
 /// its action's caption (the desktop keybind list's own label, <see cref="SettingsMenu.ActionLabel"/>; icons come later) and tapping it presses
 /// that action's plain key exactly as a desktop key press does (see <see cref="Fire"/>). An empty disc shows "+" and tapping it opens the
 /// picker; a bound disc's small "+" badge reopens the
@@ -100,10 +100,14 @@ static class MobileSlots
         var centreB = new Vector2(centreC.X - d - gap, centreC.Y);
         var centreA = new Vector2((centreB.X + centreC.X) / 2, centreB.Y - (d + gap) * Nest);
 
-        // The set switch rides the cluster's top-right corner: its right edge flush with the discs' and its bottom a gap clear of C's rim, so it
-        // never covers a slot (the nestled tangent sat on C's rim and its badge and read as an overlap).
+        // The set switch rides the cluster's top-right corner: its right edge flush with C's and its centre lifted past A's rim (a Pythagoras
+        // tangent to A at a gap), so it never covers a slot or a badge (flush-above-C sat on A's rim and read as an overlap).
         float setD = SetDisc * s;
-        var centreSet = new Vector2(screen.Width - m - setD / 2, centreC.Y - d / 2 - gap - setD / 2);
+        float xSet = screen.Width - m - setD / 2;
+        float reachSet = (d + setD) / 2 + gap;
+        float dxSet = xSet - centreA.X;
+        float aboveA = MathF.Sqrt(Math.Max(0f, reachSet * reachSet - dxSet * dxSet));
+        var centreSet = new Vector2(xSet, Math.Min(centreC.Y - d / 2 - gap - setD / 2, centreA.Y - aboveA));
 
         for (int i = 0; i < SlotsPerSet; i++)
         {

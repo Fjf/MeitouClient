@@ -218,8 +218,7 @@ sealed class TouchGestureRecognizer
 
         if (twist >= TwistStartDeg)
         {
-            MultiGesture = TouchGesture.TwoFingerTwist;
-            _lastTwistDeg = TwistDeg(); // the degrees that bought the decision are not the first frame's to spend
+            MultiGesture = TouchGesture.TwoFingerTwist;   // the turn's degrees are already spent by the adapter's every-frame take
         }
         else MultiGesture = spread > travel ? TouchGesture.PinchZoom : TouchGesture.TwoFingerPan;
     }

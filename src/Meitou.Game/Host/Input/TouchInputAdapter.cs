@@ -596,8 +596,9 @@ public sealed class TouchInputAdapter
     /// (camera speed · boom / 600), leash, bounds and follow-clears included, exactly as the desktop's arrow keys get it; the direction
     /// quantizes per axis to what the keys offer, and the world follows the finger. The pinch's spread change goes through
     /// <see cref="InputState.AddWheel"/> at <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
-    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. The twist's
-    /// angle goes to <see cref="SteerTwistKeys"/>, which spends it on the rotate actions' own keys. No gesture, or a
+    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. The pair's
+    /// twist angle goes to <see cref="SteerTwistKeys"/> every frame of a two-finger hold, whatever it decided (turning while sliding still
+    /// turns), and is spent on the rotate actions' own keys. No gesture, or a
     /// cover or no session, releases the keys and the feeds stop.
     /// </summary>
     void EndFrame()
@@ -612,11 +613,13 @@ public sealed class TouchInputAdapter
             if (_gesture == SingleGesture.Panning) pan = Direction(_recognizer.TakePrimaryDelta());
             else if (_gesture == SingleGesture.Multi)
             {
+                // Twist is orthogonal to the pair's decided gesture (a map app's two-finger manipulation): the line angle spends the rotate
+                // keys during every two-finger gesture, so turning while sliding or zooming still turns the camera.
+                twist = _recognizer.TakeTwistDelta();
                 switch (_recognizer.MultiGesture)
                 {
                     case TouchGesture.TwoFingerPan: pan = Direction(_recognizer.TakeMeanDelta()); break;
                     case TouchGesture.PinchZoom: pinch = _recognizer.TakeSpreadDelta(); break;
-                    case TouchGesture.TwoFingerTwist: twist = _recognizer.TakeTwistDelta(); break;
                 }
             }
         }
