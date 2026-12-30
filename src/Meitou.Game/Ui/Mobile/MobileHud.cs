@@ -35,7 +35,7 @@ static class MobileHud
         "InformationPanel", "ExtendingPanel", "MedicalPanel", "BountyPanel", "TimeMoneyPanel", "FloorPanel", "SpeedButtonsPanel",
     ];
 
-    const float Margin = 12, Disc = 60, Gap = 10, Pad = 14, ColumnGap = 12, ButtonSize = 56, ButtonGap = 6;
+    internal const float Margin = 12, Disc = 60, Gap = 10, Pad = 14, ColumnGap = 12, ButtonSize = 56, ButtonGap = 6;
     const float DrawerTileW = 84, DrawerTileH = 54;
     const int DrawerColumns = 3;
     const float StatsLabel = 100, StatsBar = 112, StatsValue = 46, StatsRowPitch = 15;

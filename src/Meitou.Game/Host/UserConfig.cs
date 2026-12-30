@@ -1886,6 +1886,14 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public Dictionary<string, Dictionary<string, string>>? ModBindings { get; set; }
     /// <summary>
+    /// The phone's hotkey discs (docs/android-port.md "Mobile HUD"): four sets of three slots, set-major, each an <see
+    /// cref="Input.InputAction"/> name or empty; unknown names drop out. Read and written only by <see cref="Ui.Mobile.MobileSlots"/>, so null
+    /// (not written) on a desktop that never bound one.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [BenchmarkNeutral]
+    public string[]? MobileHotkeys { get; set; }
+    /// <summary>
     /// The Meitou skin per race, where chosen against the default (RACE string id to on or off; Graphics > Skin): <c>CharacterRenderer.SkinRaces</c>.
     /// </summary>
     public Dictionary<string, bool> SkinRaces { get; set; } = [];

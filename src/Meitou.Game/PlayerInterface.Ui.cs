@@ -1588,6 +1588,8 @@ sealed partial class PlayerInterface
         speedCaptions[0] = "II";
         for (int i = 1; i < SpeedButtons; i++) speedCaptions[i] = $"{ButtonSpeed(i):0.#}x";
         Ui.Mobile.MobileHud.AddCluster(this, controls, b, HudPanels.MedicalRowsFrame, speedCaptions, Selected().FirstOrDefault() ?? Lead());
+        Ui.Mobile.MobileRoster.AddRoster(this, controls);
+        Ui.Mobile.MobileSlots.AddSlots(this, controls);
     }
 
     /// <summary>
@@ -1989,6 +1991,11 @@ sealed partial class PlayerInterface
         if (c.Action.StartsWith(Ui.Mobile.MobileHud.ActionPrefix, StringComparison.Ordinal))
         {
             MobileHudPress(c);
+            return;
+        }
+        if (c.Action.StartsWith(Ui.Mobile.MobileSlots.ActionPrefix, StringComparison.Ordinal))
+        {
+            Ui.Mobile.MobileSlots.Press(this, c);
             return;
         }
 

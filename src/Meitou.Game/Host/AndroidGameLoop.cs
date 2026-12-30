@@ -157,6 +157,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             host.Sound.AttachAudio();
             CreateInterfacePainter();
             host.Player.MobileUi = true;
+            Ui.Mobile.MobileSlots.Attach(host.Config);
             Ui.Mobile.MobileControls.Active = TouchInputAdapter.DragModeControls.Instance;
             ApplyMobileProfile();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");

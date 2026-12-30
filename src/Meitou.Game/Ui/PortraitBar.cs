@@ -498,9 +498,9 @@ sealed class PortraitBar(PlayerInterface player)
 
     /// <summary>
     /// The squad bar's cells on <paramref name="page"/>, <paramref name="columns"/> to a row of <paramref name="size"/>; rows scrolled off the page
-    /// are left out.
+    /// are left out. The phone's roster (<see cref="Mobile.MobileRoster"/>) lays one row out with these too.
     /// </summary>
-    void AddSquadCells(List<UiControl> controls, IReadOnlyList<CharacterSnapshot> members, UiRect page, float size, int columns)
+    internal void AddSquadCells(List<UiControl> controls, IReadOnlyList<CharacterSnapshot> members, UiRect page, float size, int columns)
     {
         _cellMembers = members;
         float k = size / PortraitLayoutSize;
