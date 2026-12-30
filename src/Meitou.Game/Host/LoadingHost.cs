@@ -220,10 +220,10 @@ sealed class LoadingHost(GameHost host)
 
         NoteLoadingFrame();
         canvas.HandleEvents();
-        if (canvas.Window.IsClosing) return false;
+        if (canvas.IsClosing) return false;
 
-        var size = canvas.Window.FramebufferSize;
-        open = canvas.BeginLoadingFrame(size.X, size.Y);
+        var (width, height) = canvas.FramebufferSize;
+        open = canvas.BeginLoadingFrame(width, height);
         return true;
     }
 
@@ -234,10 +234,10 @@ sealed class LoadingHost(GameHost host)
     {
         if (_canvas is not { } canvas || Screen is null) return;
 
-        var size = canvas.Window.FramebufferSize;
+        var (width, height) = canvas.FramebufferSize;
         LoadBar.Update(Screen.Faithful ? PendingLoads() : 0);
         Screen.LoadBar = LoadBar;
-        Screen.Draw(size.X, size.Y);
+        Screen.Draw(width, height);
         canvas.PresentLoadingFrame();
     }
 

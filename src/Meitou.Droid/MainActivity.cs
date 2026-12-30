@@ -1,0 +1,115 @@
+using System.Runtime.InteropServices;
+using Android.App;
+using Android.Content.PM;
+using Android.Graphics;
+using Android.OS;
+using Android.Util;
+using Android.Views;
+using Java.Interop;
+using Environment = System.Environment;
+
+namespace Meitou.Droid;
+
+/// <summary>
+/// The only Activity and the launcher: full-screen landscape, the screen kept on, one SurfaceView filling the window. The engine lives with
+/// that surface — booted on its surfaceCreated, stopped before its surfaceDestroyed, its swapchain remade for surfaceChanged — and runs on a
+/// thread of its own (<see cref="AndroidRenderLoop"/>). The app itself only sets the engine's environment (<see cref="PrepareEngine"/>) and
+/// hands the surface over; menus and controls come later.
+/// </summary>
+[Activity(Label = "Meitou", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar.Fullscreen",
+    ScreenOrientation = ScreenOrientation.Landscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
+        | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
+public sealed class MainActivity : Activity, ISurfaceHolderCallback
+{
+    /// <summary>
+    /// The logcat tag the engine's console lines carry.
+    /// </summary>
+    const string LogTag = "Meitou";
+
+    /// <summary>
+    /// The engine thread over the surface; null between surfaceDestroyed and the next surfaceCreated.
+    /// </summary>
+    AndroidRenderLoop? _loop;
+
+    /// <summary>
+    /// Sets up the window (keep-screen-on over the full-screen theme) and the one SurfaceView whose holder the Activity watches.
+    /// </summary>
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        PrepareEngine();
+        Window!.AddFlags(WindowManagerFlags.KeepScreenOn | WindowManagerFlags.Fullscreen);
+
+        var view = new SurfaceView(this);
+        view.Holder!.AddCallback(this);
+        SetContentView(view);
+    }
+
+    /// <summary>
+    /// The surface exists: its ANativeWindow starts the engine thread, which boots the device and the loading screen on it.
+    /// </summary>
+    public void SurfaceCreated(ISurfaceHolder? holder)
+    {
+        Android.Views.Surface? surface = holder?.Surface;
+        if (surface is null) return;
+
+        var frame = holder!.SurfaceFrame;
+        _loop?.Dispose();
+        _loop = AndroidRenderLoop.Start(WindowHandle(surface), frame?.Width() ?? 0, frame?.Height() ?? 0);
+    }
+
+    /// <summary>
+    /// The surface changed size or format: the engine remakes the swapchain for the new one at its next frame.
+    /// </summary>
+    public void SurfaceChanged(ISurfaceHolder? holder, Format format, int width, int height) => _loop?.SetSize(width, height);
+
+    /// <summary>
+    /// The surface is about to go: stop the engine first, so no Vulkan object outlives it.
+    /// </summary>
+    public void SurfaceDestroyed(ISurfaceHolder? holder)
+    {
+        _loop?.Dispose();
+        _loop = null;
+    }
+
+    /// <summary>
+    /// And when the Activity itself goes, the same teardown in case the surface callback was skipped.
+    /// </summary>
+    protected override void OnDestroy()
+    {
+        _loop?.Dispose();
+        _loop = null;
+        base.OnDestroy();
+    }
+
+    /// <summary>
+    /// The engine's environment, set once before any of it reads: the console goes to logcat (its terminal), and the three variables that place
+    /// the run — the staged content as the Kenshi install, the writable files dir as the data folder, and log.txt as the log file's name next to
+    /// the engine's base directory (which on Android is that files dir).
+    /// </summary>
+    void PrepareEngine()
+    {
+        if (Console.Out is LogcatWriter) return;
+
+        Console.SetOut(new LogcatWriter(LogTag));
+        Console.SetError(Console.Out);
+        string files = FilesDir!.Path!;   // the app's writable files dir, as a path the engine can use
+        Environment.SetEnvironmentVariable("KENSHI_PATH", System.IO.Path.Combine(files, "kenshi"));
+        Environment.SetEnvironmentVariable("MEITOU_DATA_DIR", files);
+        Environment.SetEnvironmentVariable("MEITOU_LOG_NAME", "log.txt");
+        Log.WriteLine(LogPriority.Info, LogTag, $"engine prepared: files {files}");
+    }
+
+    /// <summary>
+    /// The surface's ANativeWindow pointer, which <see cref="Meitou.Game.Rendering.Display.AndroidSurfaceFactory"/> turns into a Vulkan surface.
+    /// Mono.Android binds no <c>ANativeWindow</c> (the Java class that would wrap it is API 30 only and exposes no pointer), so this is the NDK's
+    /// <c>ANativeWindow_fromSurface</c> (public since API 9): it takes a reference, which <see cref="AndroidRenderLoop"/> releases.
+    /// </summary>
+    static nint WindowHandle(Android.Views.Surface surface) => ANativeWindowFromSurface(JniEnvironment.EnvironmentPointer, surface.Handle);
+
+    /// <summary>
+    /// The NDK's <c>ANativeWindow_fromSurface</c> (libandroid.so, public since API 9): a JNI call here, on the UI thread's environment.
+    /// </summary>
+    [DllImport("libandroid.so", EntryPoint = "ANativeWindow_fromSurface")]
+    static extern nint ANativeWindowFromSurface(nint env, nint surface);
+}

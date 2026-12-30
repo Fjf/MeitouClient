@@ -1049,11 +1049,12 @@ public sealed unsafe class VulkanDevice : IDisposable
 
     /// <summary>
     /// Reports a missing Vulkan loader before either GLFW or Silk.NET tries to use Vulkan: a graphics driver brings it on Windows. A probe releases
-    /// its own library reference.
+    /// its own library reference. Android's system loader is <c>libvulkan.so</c> (the Soname in the linker namespace).
     /// </summary>
     internal static void RequireLoader()
     {
-        string name = OperatingSystem.IsMacOS() ? "libvulkan.1.dylib" : OperatingSystem.IsWindows() ? "vulkan-1.dll" : "libvulkan.so.1";
+        string name = OperatingSystem.IsMacOS() ? "libvulkan.1.dylib" : OperatingSystem.IsWindows() ? "vulkan-1.dll"
+            : OperatingSystem.IsAndroid() ? "libvulkan.so" : "libvulkan.so.1";
 
         // Check before GLFW turns a missing loader into its generic "doesn't support Vulkan" error, or Silk.NET fails deeper in startup.
         if (NativeLibrary.TryLoad(name, out nint library))

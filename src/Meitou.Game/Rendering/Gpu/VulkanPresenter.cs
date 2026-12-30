@@ -458,7 +458,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
         _format = chosen.Format;
         (_wantWidth, _wantHeight) = (width, height);
         _stale = false;
-        Console.WriteLine($"swapchain {_extent.Width}x{_extent.Height} {_format}{(HdrActive ? " HDR10" : "")}, {imageCount} images, {mode}");
+
+        // The log's proof of what the compositor will do with these images (silent where the surface is already upright, as on desktop).
+        string pre = caps.CurrentTransform == SurfaceTransformFlagsKHR.IdentityBitKhr
+            ? "" : $", pre Identity: the compositor rotates the surface's {caps.CurrentTransform}";
+        Console.WriteLine($"swapchain {_extent.Width}x{_extent.Height} {_format}{(HdrActive ? " HDR10" : "")}, {imageCount} images, {mode}{pre}");
     }
 
     /// <summary>
@@ -535,7 +539,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
                 Math.Clamp((uint)height, caps.MinImageExtent.Height, caps.MaxImageExtent.Height));
 
     /// <summary>
-    /// The swapchain description; the transfer source usage is added when a layer (frame generation or Streamline) reads the images.
+    /// The swapchain description; the transfer source usage is added when a layer (frame generation or Streamline) reads the images. The
+    /// pre-transform is always Identity, which <c>surfaceTransformBits</c> always supports: the presenter's final blit cannot rotate, so where
+    /// the surface wants a pre-transform (Android's rotated windows report <c>ROTATE_90</c> and such) the compositor applies it to the presented
+    /// image instead — content shows upright either way. On desktop the surface's current transform is Identity, so this is what the swapchain
+    /// asked for before; see <see cref="Recreate"/>'s log line for the surfaces that diverge.
     /// </summary>
     SwapchainCreateInfoKHR SwapchainInfo(SurfaceCapabilitiesKHR caps, SurfaceFormatKHR chosen, PresentModeKHR mode, uint count, bool layer,
         SwapchainKHR old)
@@ -552,7 +560,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
             ImageUsage = ImageUsageFlags.TransferDstBit | ImageUsageFlags.ColorAttachmentBit
                 | (layer ? ImageUsageFlags.TransferSrcBit : 0),
             ImageSharingMode = SharingMode.Exclusive,
-            PreTransform = caps.CurrentTransform,
+            PreTransform = SurfaceTransformFlagsKHR.IdentityBitKhr,
             CompositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr,
             PresentMode = mode,
             Clipped = true,

@@ -21,8 +21,24 @@
 
   <ItemGroup>
     <Using Include="Meitou.Localisation" />
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <EmbeddedResource Include="Administration/index.html" LogicalName="AdminPage" />
+    <!-- The admin dashboard's web server: ASP.NET exists on desktop .NET only, never on the Android host. The Android host's per-ABI inner builds
+         name an android RID even though this project stays desktop-targeted, where no AspNetCore runtime pack exists (its call sites guard on
+         MEITOU_NO_ADMIN, set below). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App"
+                        Condition="'$(TargetPlatformIdentifier)' != 'Android' and !$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', '').StartsWith('android'))" />
+    <EmbeddedResource Include="Administration/index.html" LogicalName="AdminPage" Condition="'$(TargetPlatformIdentifier)' != 'Android'" />
+  </ItemGroup>
+
+  <!-- The admin dashboard on Android: the Administration files that use ASP.NET compile only where the framework is there; the SQLite-backed
+       records stay (the hub's store and the economy monitor's data live in them, and the game builds them without the web server). MEITOU_ANDROID
+       marks anything else that may only diverge on the Android host. -->
+  <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'Android'">
+    <DefineConstants>$(DefineConstants);MEITOU_NO_ADMIN;MEITOU_ANDROID</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'Android'">
+    <Compile Remove="Administration/AdminChat.cs;Administration/AdminLanguages.cs;Administration/AdminMap.cs;Administration/AdminProperty.cs;
+                     Administration/AdminSaves.cs;Administration/AdminSite.cs;Administration/AdminTickets.cs;Administration/EconomyMonitor.cs;
+                     Administration/ServerLive.cs;Administration/ServerLoad.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,7 +3,6 @@
 #pragma warning disable CA1416
 using Meitou.Game.Rendering.Metal;
 using Meitou.Game.Rendering.Overlays;
-using Silk.NET.Windowing;
 
 namespace Meitou.Game.Host;
 
@@ -14,7 +13,10 @@ namespace Meitou.Game.Host;
 sealed class MetalLoadingCanvas(MetalContext context, MetalDisplay display, DebugOverlay overlay, Func<string> step) : ILoadingCanvas
 {
     /// <inheritdoc/>
-    public IWindow Window => display.Window;
+    public bool IsClosing => display.Window.IsClosing;
+
+    /// <inheritdoc/>
+    public (int Width, int Height) FramebufferSize => (display.Window.FramebufferSize.X, display.Window.FramebufferSize.Y);
 
     /// <inheritdoc/>
     public void HandleEvents() => display.MacWindow.HandleEvents($"the loading step {step()}");

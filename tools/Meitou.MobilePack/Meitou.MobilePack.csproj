@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- meitou-mobilepack: bakes the install's desktop art into a phone-sized loose-file mod for the Android port (the android-port branch).
+       The install is read read-only; everything it writes goes under the out option. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>meitou-mobilepack</AssemblyName>
+    <RootNamespace>Meitou.MobilePack</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Everything the bake needs: DdsReader / DdsDecoder and BlockCompression's BC1/BC3 encoders, the StbImageSharp image path, PngWriter,
+         GameInstall, and FcsWriter for the empty .mod that lets the phone's load order enable the pack. -->
+    <ProjectReference Include="..\..\src\Meitou.Data\Meitou.Data.csproj" />
+  </ItemGroup>
+
+</Project>

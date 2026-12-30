@@ -10,7 +10,10 @@ readonly record struct TickShare(string Name, double Ms);
 /// <summary>
 /// The world's tick profile (<see cref="TickProfile"/>) over one window, the ticks between two clears, as ms a tick: the whole tick, then by
 /// phase, by system, by system in the slow world phase and by part, each list biggest first. What the server's <c>tickprof</c> line prints
-/// (<see cref="TickProfileText.Summary"/>) and its dashboard shows (<see cref="Administration.ServerLive"/>).
+/// (<see cref="TickProfileText.Summary"/>).
+#if !MEITOU_NO_ADMIN
+/// Its dashboard shows it too (<see cref="Administration.ServerLive"/>).
+#endif
 /// </summary>
 sealed record TickWindow(int Ticks, double TickMs, TickShare[] Phases, TickShare[] Systems, TickShare[] SlowWorld, TickShare[] Parts)
 {

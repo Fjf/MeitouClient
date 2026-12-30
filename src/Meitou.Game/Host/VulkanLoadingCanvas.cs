@@ -10,7 +10,10 @@ namespace Meitou.Game.Host;
 sealed class VulkanLoadingCanvas(VulkanDisplay display, IWindow window, DebugOverlay overlay) : ILoadingCanvas
 {
     /// <inheritdoc/>
-    public IWindow Window => window;
+    public bool IsClosing => window.IsClosing;
+
+    /// <inheritdoc/>
+    public (int Width, int Height) FramebufferSize => (window.FramebufferSize.X, window.FramebufferSize.Y);
 
     /// <inheritdoc/>
     public void HandleEvents()

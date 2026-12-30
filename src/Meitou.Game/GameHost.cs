@@ -762,8 +762,8 @@ sealed partial class GameHost(
     #region Run
 
     /// <summary>
-    /// Runs the game: the features, then the Metal loop, a screenshot run or the game loop; the world, the navmesh, the ragdolls and an owned scene
-    /// are disposed after. Returns the exit code.
+    /// Runs the game: the features, then the external surface's loop, the Metal loop, a screenshot run or the game loop; the world, the navmesh, the
+    /// ragdolls and an owned scene are disposed after. Returns the exit code.
     /// </summary>
     /// <summary>
     /// Whether the loop ends this frame: the control channel's quit, or the replica's link gone (a kick, the server stopped, the network lost), whose
@@ -792,6 +792,7 @@ sealed partial class GameHost(
         ActionLogs.Scope = WorldOptions.ActionLog;
         try
         {
+            if (_externalSurface is { } external) return new AndroidGameLoop(this, external).Run();
             if (WorldOptions.NoGpu) return new HeadlessGameLoop(this).Run();
 #if MEITOU_METAL
             if (GameOptions.Renderer == "metal") return Metal();

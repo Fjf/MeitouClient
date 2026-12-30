@@ -1,17 +1,21 @@
-using Silk.NET.Windowing;
-
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// The window the start's loading frames are drawn in (<see cref="LoadingHost.LoadingFrame"/>): the backend's frame begun at the window's size with
-/// the loading screen's overlay drawing into it, then presented.
+/// The surface the start's loading frames are drawn in (<see cref="LoadingHost.LoadingFrame"/>): the backend's frame begun at the surface's size
+/// with the loading screen's overlay drawing into it, then presented. The window behind it is the backend's own (a Vulkan swapchain needs no
+/// window object); the interface keeps only what the loading loop asks it.
 /// </summary>
 interface ILoadingCanvas
 {
     /// <summary>
-    /// The window the frames are drawn in.
+    /// Whether the surface is being closed: the start is then cancelled.
     /// </summary>
-    IWindow Window { get; }
+    bool IsClosing { get; }
+
+    /// <summary>
+    /// The surface's size in pixels (0 before its first layout: the frame is skipped).
+    /// </summary>
+    (int Width, int Height) FramebufferSize { get; }
 
     /// <summary>
     /// Handles the window's events, before each frame.

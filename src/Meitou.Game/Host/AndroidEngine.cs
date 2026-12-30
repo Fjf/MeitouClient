@@ -1,0 +1,48 @@
+using Meitou.Content;
+using Meitou.Data.Ogre;
+using Meitou.Game.Rendering.Display;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// The Android entry (the app's <c>MainActivity</c> calls it on its render thread once the surface exists; it reads like <c>Program.Run</c> with
+/// the desktop's one-shot modes, console and prompt cut away). Public because the app is its own assembly and everything below — the host, the
+/// options and the settings — is the engine's own: the app passes only the surface, and the environment it sets in process before the call:
+/// <c>KENSHI_PATH</c> (where the app's staged content sits), <c>MEITOU_DATA_DIR</c> (the writable data folder) and <c>MEITOU_LOG_NAME</c>.
+/// </summary>
+public static class AndroidEngine
+{
+    /// <summary>
+    /// Boots the engine on <paramref name="surface"/> and draws loading frames on this thread until the surface goes; the exit code (1 when the
+    /// staged content is not a Kenshi install). Returns when the surface closes or the boot cannot go on; a fault is logged and thrown to the
+    /// app's thread.
+    /// </summary>
+    public static int Run(IAndroidSurfaceHost surface)
+    {
+        GameConsole.StartLog();
+        Console.WriteLine($"android   engine start, base {AppContext.BaseDirectory}");
+
+        var install = GameInstall.Locate();
+        if (install is null)
+        {
+            Console.Error.WriteLine($"{GameInstall.EnvironmentVariable} names no Kenshi folder with data/gamedata.base: stage the game data first.");
+            return 1;
+        }
+
+        Console.WriteLine($"install   {install.Root}");
+        Loc.Use(install);
+        var config = UserConfig.Load();
+
+        var size = surface.Size;
+        var game = new GameOptions
+        {
+            UiMode = Meitou.Data.Ui.UiMode.Faithful,   // the faithful loading screen needs only the staged font (M2)
+            NoPrecompile = true,                      // JIT warm-up is heavy under emulation and waits for code mods (M2b decides it)
+        };
+        var world = new Rendering.Frame.WorldOptions { Width = (int)size.X, Height = (int)size.Y, SizeGiven = true };
+        Console.WriteLine($"android   window {world.Width}x{world.Height}, data folder {DataFolder.Root}");
+
+        var host = new GameHost(install, null!, new AssetLocator(install), world, game, config, null);
+        return host.RunExternalSurface(surface);
+    }
+}

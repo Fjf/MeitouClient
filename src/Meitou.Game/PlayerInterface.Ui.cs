@@ -237,6 +237,14 @@ sealed partial class PlayerInterface
     /// </summary>
     public void LoadUi(UiMode mode, Func<string, string?> resolve)
     {
+#if MEITOU_ANDROID
+        // The faithful interface is built from the original's .layout files, which the Android content stage does not carry yet: the interface
+        // stays unbuilt there (its boot callers log and go on) until the layouts and resources are staged with the data.
+        Console.WriteLine("LoadUi skipped (android)");
+        UiMode = mode;
+        UiResolve = resolve;
+        return;
+#else
         resolve = ModLayouts.Over(resolve);
         UiMode = mode;
         UiResolve = resolve;
@@ -315,6 +323,7 @@ sealed partial class PlayerInterface
         _uiHost.Diagnostic += d => Console.Error.WriteLine($"ui        {d.Extension} {d.Operation}: {d.Error.Message}");
         _uiHost.Measurer = MeasureCaption;
         _uiRegistration = _uiHost.Register(new PlayerUiExtension(ExecuteUiAction));
+#endif
     }
 
     /// <summary>

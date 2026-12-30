@@ -78,10 +78,12 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     Multiplayer.RconServer? _rcon;
 
+#if !MEITOU_NO_ADMIN
     /// <summary>
     /// Dedicated HTTP listener and its frame-thread queue.
     /// </summary>
     Administration.AdminSite? _site;
+#endif
 
     /// <summary>
     /// Operator commands executed over <see cref="_rcon"/> (null when disabled).
@@ -199,9 +201,13 @@ sealed class HeadlessGameLoop(GameHost host)
         }
 
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
+#if MEITOU_NO_ADMIN
+        if (_rcon is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
+#else
         _site = Administration.AdminSite.Start(host, _hub.Hub, _workload);
         if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
         if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
+#endif
     }
 
     /// <summary>
@@ -316,7 +322,9 @@ sealed class HeadlessGameLoop(GameHost host)
         _hugePages?.Dispose();
         _hugePages = null;
         host.Player.DisposeUi();
+#if !MEITOU_NO_ADMIN
         _site?.Dispose();
+#endif
         _rcon?.Dispose();
         host.ServerHub = null;
         _hub?.Dispose();
@@ -350,7 +358,9 @@ sealed class HeadlessGameLoop(GameHost host)
         host.AgentChannel.PollControl();
         if (_rconCommands is not null)
         {
+#if !MEITOU_NO_ADMIN
             _site?.Poll(_rconCommands);
+#endif
             _rcon?.Poll(_rconCommands.Execute);
             _rconCommands.Tick();
             if (_rconCommands.StopRequested) _quit = true;

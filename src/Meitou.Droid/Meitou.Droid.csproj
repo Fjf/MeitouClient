@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Android host scaffold: a .NET-for-Android app that gives the engine's Vulkan layer a surface to boot on. Its Activity drives a render
+       thread, and that thread owns the Meitou.Game VulkanDevice with an Android surface and a swapchain, clearing frames until the engine
+       bootstrap takes over. Deliberately out of MeitouClient.slnx (like the reference pack's project). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <AssemblyName>meitou-android</AssemblyName>
+    <RootNamespace>Meitou.Droid</RootNamespace>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <!-- The device's ABI (the stage of native libraries this repo carries is arm64; the x86_64 emulator build runs without them and takes the
+         arm64 APK under translation if a shader needs the shaderc they hold). The plural form keeps the singular $(RuntimeIdentifier) out of the
+         referenced desktop projects' common build. An emulator build asks for its ABI with -p:MeitouAndroidAbis=android-x64. -->
+    <RuntimeIdentifiers Condition="'$(MeitouAndroidAbis)' == ''">android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(MeitouAndroidAbis)' != ''">$(MeitouAndroidAbis)</RuntimeIdentifiers>
+    <ApplicationId>com.meitou.android</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <!-- No linking: the scaffold must boot as-is, and the engine patches and code mods read the assemblies as they ship. -->
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <!-- A Debug build otherwise makes a fast-deploy APK that carries no managed assemblies (the IDE pushes them beside it): this APK must stand on
+         its own, so the assemblies go in as the store the runtime reads. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <!-- The game is an exe by output type yet a library by use (as for the tests and the viewer); this app packs its assemblies, which is not the
+         self-contained conflict that check means to catch. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- .NET-for-Android packages the runtime and its own way (not the desktop self-contained graph, which would make every referenced desktop
+         project restore an android RID); the app sets this off so the reference graph stays the plain framework-dependent one. -->
+    <SelfContained>false</SelfContained>
+    <!-- The Android SDK at its default install location unless passed in (a developer with it elsewhere sets the property). -->
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('$(LOCALAPPDATA)\Android\Sdk')">$(LOCALAPPDATA)\Android\Sdk</AndroidSdkDirectory>
+    <!-- XA0141: Silk.NET.Windowing.Sdl ships prebuilt SDL2 libraries without the 16 KB page size Android 16 asks for. They are packaged only
+         because the desktop game references that package; this host never takes its SDL windowing path. Not ours to rebuild. -->
+    <NoWarn>$(NoWarn);XA0141</NoWarn>
+  </PropertyGroup>
+
+  <!-- The natives the desktop engine P/Invokes that no packaged dependency carries — the shaderc compiler for Silk's shader front-end and OpenAL
+       Soft for Silk's audio — sit in native\arm64-v8a\, which the Android SDK packs by its ABI-named-folder convention. libvulkan.so is an AOSP
+       public library; FreeType and e_sqlite3 come from FreeTypeSharp's and SQLitePCLRaw's own android assets. -->
+
+  <ItemGroup>
+    <!-- The app's per-ABI packaging builds set a device RuntimeIdentifier and SelfContained=true as global properties, and those would otherwise
+         flow into this project reference (the self-contained flag alone defaults a RID-less desktop project onto the host RID). The game is packed
+         as its plain framework-dependent desktop assembly, so the reference is built with both taken off. -->
+    <ProjectReference Include="..\Meitou.Game\Meitou.Game.csproj" UndefineProperties="RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+
+  <!-- The desktop game carries the admin dashboard's AspNetCore framework reference, and NuGet's graph hands it to this app; the web server does
+       not go to Android (Meitou.Game.csproj drops it from an Android compile), so this takes it out of every list the runtime-pack resolver reads
+       just before that resolver runs, which is the one that would ask for a pack that has no android build (NETSDK1082). -->
+  <Target Name="DropTransitiveAspNetCore" BeforeTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <FrameworkReference Remove="Microsoft.AspNetCore.App" />
+      <RuntimePack Remove="Microsoft.AspNetCore.App" />
+      <ResolvedRuntimePack Remove="Microsoft.AspNetCore.App" />
+      <UnavailableRuntimePack Remove="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+  </Target>
+
+</Project>
