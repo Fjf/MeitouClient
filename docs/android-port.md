@@ -248,6 +248,12 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
     kept on the title and menu screens. The mobile HUD touches no title or menu screen: those ride the seam's first bullet — hit rects at the same factor as their baked
     captions — except the credits panel and the multiplayer dialog's options panel, which still take the layout's scale-1 fractions
     (`FrontendScreens.BindCredits`, `AdvancedOptions.BindMultiplayerAdvancedPanel`).
+- The faithful **build window** rides above the bottom cluster while the flag runs (`BuildMode.LiftAboveMobileCluster`, the `RelativePositions`
+  pattern the stats window uses): the faithful layout hangs all its panels — categories rail, buildings list, CONFIRM/UNDO plate, commands panel,
+  floor arrows — on the screen's bottom edge, exactly where the discs ride, and the cluster takes the presses over the open screen, so the category
+  rail (the original starts the building list empty, [buildings-production](game/buildings-production.md#build-menu)) can never be tapped. The whole
+  window therefore rides up above `MobileHud.BottomBandTop` plus a gap, its panels keeping their own offsets; a category tap then fills the list as
+  on the desktop. The desktop never runs the flag.
 - Plates, buttons and bars are the game's own skins (`Kenshi_FloatingPanelSkin`, `Kenshi_Button1Skin`, `Kenshi_FloorArrow*Skin`,
   `Kenshi_LifeBar*Skin`); discs are drawn vectors (a 24-sided wheel: `UiPainter`'s `MobileDisc` control type) and so are the time & speed plate
   and its speed buttons, the roster's bar plate and the square cluster buttons (`UiPainter`'s `MobilePlate`: a rounded rect and its rim in the same

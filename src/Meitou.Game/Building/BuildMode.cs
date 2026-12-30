@@ -2415,15 +2415,24 @@ sealed class BuildMode(PlayerInterface player)
     #region Window
 
     /// <summary>
-    /// Fills the build screen's bindings: the categories, groups and members, the message panel, and the buttons' actions.
+    /// The window's panels that hang on the screen's bottom edge, by layout name (the floor arrows' plate is the layout's one unnamed panel,
+    /// found by its children in <see cref="LiftAboveMobileCluster"/>).
     /// </summary>
-    internal void BindBuildScreen(UiBindings b)
+    static readonly string[] BottomPanels = ["MainPanel", "ButtonPanel", "CommandsPanel", "MessagePanel"];
+
+    /// <summary>
+    /// Fills the build screen's bindings: the categories, groups and members, the message panel, and the buttons' actions. On the phone the
+    /// window rides above the corner cluster's band first (<see cref="LiftAboveMobileCluster"/>).
+    /// </summary>
+    internal void BindBuildScreen(UiBindings b, MyGuiLayout layout)
     {
         void Enable(string name, string action)
         {
             b.Disabled.Remove(name);
             b.Actions[name] = action;
         }
+
+        if (player.MobileUi) LiftAboveMobileCluster(b, layout);
 
         var categories = BuildCategories();
         var category = CurrentCategory();
@@ -2475,6 +2484,27 @@ sealed class BuildMode(PlayerInterface player)
 
         // The failure the ghost has now, where the original puts its messages.
         b.Properties["MessagePanel"] = new Dictionary<string, string> { ["Visible"] = _buildMessage is null ? "false" : "true" };
+    }
+
+    /// <summary>
+    /// The phone's placement of the window: the faithful layout hangs every panel on the screen's bottom edge, where the corner cluster's discs
+    /// ride — and the cluster takes the presses over the open screen (docs/android-port.md "Mobile HUD"), so the category rail, the only way the
+    /// building list fills (the original starts it empty, docs/game/buildings-production.md "Build menu"), can never be tapped (QA P2/P3, 047/048).
+    /// The whole window therefore rides up above the cluster's band, its panels keeping their own offsets. Desktop never runs the flag: every
+    /// path there is today's exactly.
+    /// </summary>
+    void LiftAboveMobileCluster(UiBindings b, MyGuiLayout layout)
+    {
+        float lift = (player.Height - Ui.Mobile.MobileHud.BottomBandTop(player.Height) + 8 * PlayerInterface.MobileUiScale) / player.Height;
+        void Raise(MyGuiWidget? panel)
+        {
+            if (panel is { RealPosition: true }) b.RelativePositions[panel] = panel.Position with { Y = panel.Position.Y - lift };
+        }
+
+        foreach (string name in BottomPanels) Raise(layout.Find(name));
+
+        // The floor arrows' plate carries no name of its own: it is the one unnamed panel holding the floor line (the stats window's pattern).
+        Raise(layout.Widgets.FirstOrDefault(w => w.Name.Length == 0 && w.Children.Any(c => c.Name == "FloorText")));
     }
 
     /// <summary>

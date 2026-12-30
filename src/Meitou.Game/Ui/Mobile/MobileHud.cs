@@ -344,6 +344,13 @@ static class MobileHud
     internal static float TopRightBottom => (Margin + TimeHeight()) * PlayerInterface.MobileUiScale;
 
     /// <summary>
+    /// The screen y the phone's bottom cluster band reaches up to: the corner discs' column and the line their popups grow up from
+    /// (<see cref="AddCluster"/>'s bottom). A faithful window whose layout hangs on the screen's bottom edge rides above it
+    /// (the build window, <c>BuildMode.BindBuildScreen</c>), as the banners ride under the top-right plate.
+    /// </summary>
+    internal static float BottomBandTop(float screenHeight) => screenHeight - (Margin + 2 * Disc + 2 * Gap) * PlayerInterface.MobileUiScale;
+
+    /// <summary>
     /// The menu drawer's width in base pixels: three tiles and the padding.
     /// </summary>
     static float DrawerWidth() => 2 * Pad + DrawerColumns * DrawerTileW + (DrawerColumns - 1) * ButtonGap;

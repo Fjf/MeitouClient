@@ -324,7 +324,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (id == "prospect") player.Prospecting.BindProspectScreen(b);
         else if (id == "tutorials") player.TutorialWindow.BindTutorialsWindow(b);
         else if (id == TownPanel.TownScreen) player.TownPanel.BindTownScreen(b);
-        else if (id == "build") player.Build.BindBuildScreen(b);
+        else if (id == "build") player.Build.BindBuildScreen(b, layout);
         else if (id == "leveleditor") player.LevelEditorPanel.BindLevelEditorScreen(b);
         else if (id == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Bind(b);
         else if (id == Editor.LevelRecordWindow.Screen) player.LevelEditorPanel.Records.Bind(b);
