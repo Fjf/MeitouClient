@@ -56,9 +56,8 @@ sealed class TouchRouter(Activity owner)
     /// <summary>
     /// One MotionEvent: the sizes the reports scale by go first, then the phase — a down or pointer-down reports the finger that pressed;
     /// a move reports every finger there is; an up or pointer-up releases the finger that left; a cancel releases them all. The adapter's
-    /// recognizer reads the pair's motion out of these; nothing is recognized or dropped here.
-    /// TODO (touch, later): a still finger past a hold is the recognizer's LongPress, the right button (Command) the mouse's other click;
-    /// none of that is recognized yet.
+    /// recognizer reads the pair's motion out of these; nothing is recognized or dropped here — even the still finger's long press (the
+    /// right button) is the adapter's decision at its release, not the router's.
     /// </summary>
     internal void Handle(MotionEvent e, Vector2? surfaceSize)
     {

@@ -375,6 +375,11 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         // The covered frames preserve the loaded world's exact time, as in GameLoop.AdvanceWorld.
         if (!host.Transitions.Covered) host.Session.Advance(dt);
         host.FrameRunner.StepBetweenTicks(dt);
+        // The character editor's steps of the desktop's PlaceSceneCameras: a new game opens the creation editor once its world is there,
+        // the editor moves the session's own camera (applied below), and closing it owes the world a warm-up tick.
+        host.CharacterEditor.EditorCamera();
+        host.CharacterEditor.OpenPendingEditor();
+        host.CharacterEditor.ResumeAfterCreation();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
         host.BuildingSync.UpdateBuildings();
 

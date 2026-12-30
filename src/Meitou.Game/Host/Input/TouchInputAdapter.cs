@@ -26,8 +26,8 @@ enum TouchPhase
 
 /// <summary>
 /// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> decides it: the answers the engine gets from touch for
-/// the mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; LongPress is the right button a still finger would
-/// answer with and is not recognized yet.
+/// the mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; LongPress is the right button a still finger
+/// answers with, recognized on the single finger's still release (<see cref="TouchInputAdapter.LongPressMs"/>).
 /// </summary>
 public enum TouchGesture
 {
@@ -52,7 +52,8 @@ public enum TouchGesture
     TwoFingerTwist,
 
     /// <summary>
-    /// A finger held still: the right button (Command), the mouse's other click. Not recognized yet.
+    /// A finger held still: the right button (Command), the mouse's other click. Recognized at the release of a still, world-bound press
+    /// held <see cref="TouchInputAdapter.LongPressMs"/> (a quick right-click there).
     /// </summary>
     LongPress,
 }
@@ -219,6 +220,21 @@ public sealed class TouchInputAdapter
     const float PanStartPx = 20f;
 
     /// <summary>
+    /// Milliseconds a single-finger press must be held still to mean the right button (Command): the desktop's hold that opens the context
+    /// menu is 0.2 s (<see cref="Ui.ContextMenuWindow.ContextHoldSeconds"/>); half a second leaves room to decide a hold over a tap. The
+    /// press releases as the long press: a quick right-click fires the target's quick order (trade, move, attack), exactly the desktop's
+    /// quick right button.
+    /// </summary>
+    const long LongPressMs = 500;
+
+    /// <summary>
+    /// The most a long press's finger may travel, surface px, beside the game's own 5 px click threshold
+    /// (<see cref="PlayerInterface.DragThreshold"/>) and the pan's <see cref="PanStartPx"/>: past it the fingers mean a box or a pan, never
+    /// a right click.
+    /// </summary>
+    const float LongPressSlopPx = 12f;
+
+    /// <summary>
     /// Pixels of finger spread per wheel notch: a 1:1 spread of 200 px is one notch, one that takes the camera's zoom step
     /// (<see cref="Cameras.StrategyCamera.ZoomBy"/> at <c>KenshiCamera.WheelNotchInput</c> 1.2) a fifth of the way to its 600-unit reference boom
     /// — a comfortable two-thumb stroke across a phone screen is a dozen notches, 150 to well past 1000. Tunable.
@@ -267,6 +283,18 @@ public sealed class TouchInputAdapter
     /// What the finger(s) down are doing, see <see cref="SingleGesture"/>. Engine thread only.
     /// </summary>
     SingleGesture _gesture;
+
+    /// <summary>
+    /// When the primary finger came down, <see cref="Environment.TickCount64"/>; with <see cref="_pressWasWorld"/> it decides a long
+    /// press at the release (see <see cref="LongPressMs"/>). Engine thread only.
+    /// </summary>
+    long _downMs;
+
+    /// <summary>
+    /// Whether the primary finger's press went to the world rather than the interface (the interface's own presses — sliders, scrollbars,
+    /// window drags — never become right clicks). Engine thread only.
+    /// </summary>
+    bool _pressWasWorld;
 
     /// <summary>
     /// The keys the four pan actions are bound to, resolved at a pan's start (<see cref="ResolvePanKeys"/>); null when that gesture has none.
@@ -354,7 +382,11 @@ public sealed class TouchInputAdapter
     /// </summary>
     void BeginFinger(Vector2 at, InputState? input)
     {
-        if (Mode == TouchDragMode.CameraDrag && PressLandsOnWorld(at))
+        _downMs = Environment.TickCount64;
+        // The world-bound test is the hit test itself, not MouseDown's return: the faithful HUD layer consumes every press's return value,
+        // world presses included (its screens still forward the press to the world — the attack-move tile's order proves that).
+        _pressWasWorld = PressLandsOnWorld(at);
+        if (Mode == TouchDragMode.CameraDrag && _pressWasWorld)
         {
             input?.SetPointer(MouseButton.Left, true);
             _gesture = SingleGesture.DeferredPress;
@@ -441,6 +473,8 @@ public sealed class TouchInputAdapter
     void EndPointer(int pointerId, Vector2 at, InputState? input)
     {
         bool tap = _gesture == SingleGesture.DeferredPress && _recognizer.PrimaryDragDistance < PanStartPx;
+        bool longPress = _gesture is SingleGesture.DeferredPress or SingleGesture.ForwardedPress
+            && _recognizer.PrimaryDragDistance < LongPressSlopPx && Environment.TickCount64 - _downMs >= LongPressMs;
         int remaining = _recognizer.PointerUp(pointerId);
         if (remaining > 0)
         {
@@ -452,7 +486,8 @@ public sealed class TouchInputAdapter
         {
             case SingleGesture.DeferredPress:
                 input?.SetPointer(MouseButton.Left, false);
-                if (tap)
+                if (tap && longPress) RightTap(at, input);
+                else if (tap)
                 {
                     Press(at, input);
                     Release(at, input);
@@ -460,10 +495,29 @@ public sealed class TouchInputAdapter
                 break;
             case SingleGesture.ForwardedPress:
                 Release(at, input);
+                if (longPress && _pressWasWorld) RightTap(at, input);
                 break;
         }
 
         _gesture = SingleGesture.Idle;
+    }
+
+    /// <summary>
+    /// A quick right-click at the point: press and release in one frame, the desktop's quick right button — its press fires the target's
+    /// quick order (trade with a trader, move on the ground) or its inventory verb (buy one of a stock cell), and the polled button is
+    /// still held while the game's release handler runs, as in <see cref="GameLoop"/>'s release ordering. On the world it follows the
+    /// long press's own left release (above), whose click may clear the selection after the order is given — the desktop's right button
+    /// never carries a left click, the phone's held finger does.
+    /// </summary>
+    void RightTap(Vector2 at, InputState? input)
+    {
+        if (input is null || _host.Player is not { } player || _host.Transitions.Covered) return;
+
+        input.SetPointer(MouseButton.Right, true);
+        if (!player.MouseDown(MouseButton.Right, at, shift: false)) input.SetMouseButton(MouseButton.Right, true);
+        input.SetPointer(MouseButton.Right, false);
+        player.MouseUp(MouseButton.Right, at, shift: false);
+        input.SetMouseButton(MouseButton.Right, false);
     }
 
     /// <summary>
