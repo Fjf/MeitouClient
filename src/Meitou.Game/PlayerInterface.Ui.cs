@@ -1513,13 +1513,16 @@ sealed partial class PlayerInterface
         {
             AddHudContents(controls);
             if (HudScale != InterfaceScale) MarkHudScale(controls, layers);
-            if (MobileUi) AddMobileCluster(controls, b);
         }
 
         int hudEnd = controls.Count;
         AddScreens(controls, hud);
         if (faithfulHud) InsertControls(controls, hudEnd, HubWindow.BannerControls(controls));
         if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
+
+        // The phone's chrome (drawer, cog, time and corner panels) rides over the screens: arranged after them it is painted
+        // over open windows and, with UiMouseDown's cluster rule, pressed over them too - the drawer is the phone's navigation.
+        if (faithfulHud && MobileUi) AddMobileCluster(controls, b);
 
         if (controls.Count == 0) return controls;
 
@@ -2105,6 +2108,14 @@ sealed partial class PlayerInterface
             PressHudControl(notice, p);
             return true;
         }
+        // The phone's cluster is painted over the screens (AddMobileCluster), so it takes the press over them too: the open
+        // drawer's tiles and the cog keep working while a window covers the world, and never die under its panel or a modal's
+        // surroundings (the paint-rect and the pick-rect of a drawn control are the same rect).
+        if (MobileUi && ClusterAt(controls, p) is { } cluster)
+        {
+            PressHudControl(cluster, p);
+            return true;
+        }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
         if (InventoryWindows.InventoryPointerDown(p)) return true;
         if (ScreenThumbDown(p)) return true;
@@ -2128,6 +2139,18 @@ sealed partial class PlayerInterface
         }
         PressHudControl(c, p);
         return true;
+    }
+
+    /// <summary>
+    /// The phone's cluster control (<see cref="Ui.Mobile.MobileHud"/>'s drawer and buttons, the time and corner panels, the roster and the slots:
+    /// the <c>mobile-</c>-named controls arranged last among the HUD's) under <paramref name="p"/>, topmost as painted; null: none there.
+    /// </summary>
+    static UiControl? ClusterAt(IReadOnlyList<UiControl> controls, Vector2 p)
+    {
+        for (int i = controls.Count - 1; i >= 0; i--)
+            if (controls[i].Name.StartsWith("mobile-", StringComparison.Ordinal) && MyGuiPresentation.Hits(controls[i], p.X, p.Y)) return controls[i];
+
+        return null;
     }
 
     /// <summary>
