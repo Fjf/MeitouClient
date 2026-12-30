@@ -16,11 +16,20 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 ## APK host
 
 - `src/Meitou.Droid`: a `net11.0-android` Debug APK host, id `com.meitou.android`, assembly `meitou-android`, min API 26. One `MainActivity`
-  (full-screen landscape) holds one `SurfaceView`; each live surface gets a render thread (`AndroidRenderLoop`) running the engine, so the
-  Vulkan device is created and released inside the surface's lifetime (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`). The
-  navigation bar is hidden while the game runs (the corner hotkeys reach the screen's edge): the insets controller from API 30, the decor's
-  sticky-immersive flags below it, re-asserted on every window focus. It must not run inside `OnCreate`: the window has no decor view or
-  insets controller before its content is attached, and the call crashes the launch (observed on the S25).
+  (full-screen landscape, `SensorLandscape`: it follows the phone into either landscape direction) holds one `SurfaceView`; each live surface
+  gets a render thread (`AndroidRenderLoop`) running the engine, so the Vulkan device is created and released inside the surface's lifetime
+  (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`). The navigation bar is hidden while the game runs (the corner hotkeys reach
+  the screen's edge): the insets controller from API 30, the decor's sticky-immersive flags below it, re-asserted on every window focus and on
+  the configuration change the Activity takes from turning the phone (it declares `Orientation`/`ScreenSize`, so a turn never recreates it). It
+  must not run inside `OnCreate`: the window has no decor view or insets controller before its content is attached, and the call crashes the
+  launch (observed on the S25).
+  - The 180° turn between the landscape directions keeps the surface's size: the compositor rotates the presented frames and pre-rotates the
+    touches, so the engine keeps one live surface — no swapchain recreate, no freeze, and a tap at the same view pixels hits the same control in
+    either direction. **Verified** on the S25 2026-12-30: a live flip inside one boot kept the `alive:` beats running, `log.txt` held one
+    `swapchain` line per boot across both directions (which the driver reports as the surface's `Rotate90BitKhr`/`Rotate270BitKhr`), and the
+    drawer cog answered a tap at view (76,76) in both. Testing gotcha on this device: `settings put system user_rotation` cannot steer a
+    `sensorLandscape` app (the physical sensor decides) and Samsung's shell has no `freeze-display-rotation` override — drive the flip by turning
+    the phone, or test the two states by their own boots.
 - Deliberately out of `MeitouClient.slnx`: the repo-root solution build (CI's `dotnet test`) must never require the .NET-for-Android workload.
   Precedent: `Meitou.References.csproj`, likewise packed outside the solution (`tools/scripts/package-references.ps1`).
   `.github/workflows/android-apk.yml` is the one CI path that installs the `android` workload, builds the project with `-p:MeitouMetal=false`

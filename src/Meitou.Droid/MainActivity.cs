@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Android.App;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.OS;
 using Android.Util;
@@ -12,13 +13,15 @@ using Environment = System.Environment;
 namespace Meitou.Droid;
 
 /// <summary>
-/// The only Activity and the launcher: full-screen landscape, the screen kept on, one SurfaceView filling the window. The engine lives with
-/// that surface — booted on its surfaceCreated, stopped before its surfaceDestroyed, its swapchain remade for surfaceChanged — and runs on a
-/// thread of its own (<see cref="AndroidRenderLoop"/>). The app itself only sets the engine's environment (<see cref="PrepareEngine"/>), hands
-/// the surface over and closes with the game's own exit; the menus and controls are the engine's.
+/// The only Activity and the launcher: full-screen landscape in either direction the phone is turned (<c>SensorLandscape</c>), the screen kept
+/// on, one SurfaceView filling the window. The engine lives with that surface — booted on its surfaceCreated, stopped before its
+/// surfaceDestroyed, its swapchain remade for surfaceChanged — and runs on a thread of its own (<see cref="AndroidRenderLoop"/>). The app
+/// itself only sets the engine's environment (<see cref="PrepareEngine"/>), hands the surface over and closes with the game's own exit; the
+/// menus and controls are the engine's. The other landscape direction is a 180° turn at the same surface size: the compositor rotates the
+/// presented frames and pre-rotates the touches, so the engine sees one unchanged surface and needs nothing of its own for the flip.
 /// </summary>
 [Activity(Label = "Meitou", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar.Fullscreen",
-    ScreenOrientation = ScreenOrientation.Landscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
+    ScreenOrientation = ScreenOrientation.SensorLandscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
         | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
 public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
 {
@@ -63,6 +66,17 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
 
         GoImmersive();
         RestoreIme();
+    }
+
+    /// <summary>
+    /// The screen turned while the game owns it (the Activity declares it handles orientation and screen-size changes, so none recreates it): the
+    /// system can bring the bars back with the new configuration, so the hiding is re-asserted as on focus. A 180° turn between the two landscape
+    /// directions changes no surface size, so nothing else needs doing — the compositor rotates the frames and the touches with them.
+    /// </summary>
+    public override void OnConfigurationChanged(Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        GoImmersive();
     }
 
     /// <summary>
