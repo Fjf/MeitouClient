@@ -229,8 +229,9 @@ public sealed unsafe class VulkanDevice : IDisposable
     public bool HasSurface => Surface.Handle != 0;
 
     /// <summary>
-    /// Puts <paramref name="surface"/> (the same window's, made another way) in place of the surface, which is destroyed. Before any swapchain
-    /// exists.
+    /// Puts <paramref name="surface"/> (the same window's, made another way, or <c>default</c> to leave none) in place of the surface, which is
+    /// destroyed. The caller must hold no swapchain or other object naming the old one: before any swapchain exists, or after the Android loop
+    /// drops its swapchain to survive a lost window (docs/android-port.md "Background and foreground").
     /// </summary>
     public void ReplaceSurface(SurfaceKHR surface)
     {

@@ -12,9 +12,12 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The Android loop: the engine's Vulkan device on the surface the Activity hands over, its presenter, overlay and loading screen, and the world
 /// boot behind that screen — the scene read, <see cref="GameBoot"/>, the audio and the shaders, then the session's ticks and the world's frames
-/// until the surface goes (docs/engine.md "GameHost keeps only its platform split"; the third loop after <see cref="GameLoop"/>'s window and the
+/// until the run ends (docs/engine.md "GameHost keeps only its platform split"; the third loop after <see cref="GameLoop"/>'s window and the
 /// Metal loop). Each frame draws the world, then the interface over it through the loading screen's painter — the boot's LoadUi builds the
 /// screens and <see cref="CreateInterfacePainter"/> gives them their drawing — under the loading cover while it is up (docs/android-port.md).
+/// Once the world has booted the loop survives the surface losses Android forces on a stopped Activity: with the window gone it <i>parks</i>
+/// (swapchain and Vulkan surface down, frames, world ticks and sound all still) and goes on with the same world on the next window; only a
+/// window that goes during the boot still ends it, through <see cref="LoadingHost.LoadingCancelledException"/>.
 /// </summary>
 sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 {
@@ -75,6 +78,17 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     bool _quit;
 
     /// <summary>
+    /// The frames stand paused: the window went with the Activity stopped (<see cref="PauseForSurfaceLoss"/>) and no surface is attached;
+    /// the engine, device and world live on untouched until the next window (<see cref="ResumeSurface"/>).
+    /// </summary>
+    bool _paused;
+
+    /// <summary>
+    /// The mixer's master gain as it was before the pause muted it (<see cref="PauseForSurfaceLoss"/>), put back by the resume.
+    /// </summary>
+    float _resumeGain = 1f;
+
+    /// <summary>
     /// The frames drawn (for the log lines).
     /// </summary>
     long _frames;
@@ -85,8 +99,8 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     readonly Stopwatch _clock = new();
 
     /// <summary>
-    /// Opens the device, shows the loading screen, boots the world behind it, draws frames until the surface goes or the game ends, and releases
-    /// the device; the exit code.
+    /// Opens the device, shows the loading screen, boots the world behind it, draws frames until the run ends (the game's exit, or the host
+    /// closing it — with the world booted, a lost surface only pauses them, never ends it), and releases the device; the exit code.
     /// </summary>
     internal int Run()
     {
@@ -200,7 +214,9 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         }
 
         // The start has loaded: the loop's own frames take over the screen's exit (BeginWarm, whose warm-up the loading display alone measures,
-        // lets it slide at once as on Metal) and draw the world under it.
+        // lets it slide at once as on Metal) and draw the world under it. The host is told first: from here on a surface that goes parks the
+        // frames over the live world instead of ending the run (docs/android-port.md "APK host").
+        surface.EngineBooted();
         _worldBooted = true;
         host.Loader.EndLoadingFrames();
         host.Transitions.BeginWarm();
@@ -317,7 +333,9 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     #region Frames
 
     /// <summary>
-    /// Frames until the surface goes or the game asks to end: the game's once the world booted, the loading screen's own while it waits or failed.
+    /// Frames until the game asks to end or the run is closed: the game's once the world booted, the loading screen's own while it waits or
+    /// failed. A booted loop outlives the window — while no surface is attached it pauses (<see cref="PauseForSurfaceLoss"/>) and waits on
+    /// the host, then draws on to the next one as if never interrupted.
     /// </summary>
     void RunFrames()
     {
@@ -326,6 +344,19 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         double last = _clock.Elapsed.TotalSeconds;
         while (!_quit && !surface.IsClosed)
         {
+            if (!surface.HasSurface)
+            {
+                PauseForSurfaceLoss();
+                surface.WaitForSurfaceChange(FramePeriod);
+                continue;
+            }
+
+            if (_paused)
+            {
+                ResumeSurface();
+                last = _clock.Elapsed.TotalSeconds;   // the paused stretch is no world time: the next frame spends none of it
+            }
+
             TouchInputAdapter.Advance(host);
             ImeInputAdapter.Advance(host);   // the soft keyboard's text in, the edit focus out (docs/android-port.md "Soft keyboard")
             double now = _clock.Elapsed.TotalSeconds, dt = Math.Min(now - last, 0.25);
@@ -351,6 +382,47 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
             Thread.Sleep(FrameWait(gameFrame));
         }
+    }
+
+    /// <summary>
+    /// The window went with the Activity stopped (Android destroys every surface on stop): the loop lets go of the window and stops, and
+    /// the engine, device and world live on — what a phone game's background is. The swapchain and Vulkan surface go (the presenter
+    /// remarke both for the next window), everything held in the way of input lets go (the desktop's focus-loss step), the mixer goes
+    /// silent (the world would else be heard ticking behind the home screen), and the host is told the window may be released. The world
+    /// is not ticked: no frame is run while paused.
+    /// </summary>
+    void PauseForSurfaceLoss()
+    {
+        if (_paused) return;
+        _paused = true;
+
+        _presenter.DropSwapchain();
+        _device.ReplaceSurface(default);   // nothing of Vulkan names the window after this: the host may release it
+        if (host.Sound.Audio is { } audio)
+        {
+            _resumeGain = audio.Player.Gain;
+            audio.Player.Gain = 0f;
+        }
+
+        host.Player.Highlight.CancelHold();
+        host.Input.CancelSharedPress();
+        host.Session.Input.ReleaseAll();
+
+        Console.WriteLine("android   surface lost: frames paused, the world stands still");
+        surface.SurfaceReleased();
+    }
+
+    /// <summary>
+    /// A window came back under the paused loop: its Vulkan surface is made on the still-live device and the presenter remarke its
+    /// swapchain at the next frame; the mixer hears again. No boot happened and none is owed — this is the same world the player left.
+    /// </summary>
+    void ResumeSurface()
+    {
+        _device.ReplaceSurface(surface.CreateSurface(_device.Instance));
+        if (host.Sound.Audio is { } audio) audio.Player.Gain = _resumeGain;
+
+        _paused = false;
+        Console.WriteLine($"android   surface back: {surface.Size.X:0}x{surface.Size.Y:0}, the same world draws again (no boot)");
     }
 
     /// <summary>

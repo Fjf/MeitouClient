@@ -15,9 +15,9 @@ namespace Meitou.Game.Host;
 public static class AndroidEngine
 {
     /// <summary>
-    /// Boots the engine on <paramref name="surface"/> and draws loading frames on this thread until the surface goes; the exit code (1 when the
-    /// staged content is not a Kenshi install). Returns when the surface closes or the boot cannot go on; a fault is logged and thrown to the
-    /// app's thread.
+    /// Boots the engine on <paramref name="surface"/> and draws on this thread until the run ends: the game's own exit, the app's teardown, or a
+    /// window lost before the world booted; the exit code (1 when the staged content is not a Kenshi install). After the boot, the window coming
+    /// and going only pauses the frames (AndroidGameLoop.RunFrames). A fault is logged and thrown to the app's thread.
     /// </summary>
     public static int Run(IAndroidSurfaceHost surface)
     {

@@ -14,11 +14,14 @@ namespace Meitou.Droid;
 
 /// <summary>
 /// The only Activity and the launcher: full-screen landscape in either direction the phone is turned (<c>SensorLandscape</c>), the screen kept
-/// on, one SurfaceView filling the window. The engine lives with that surface — booted on its surfaceCreated, stopped before its
-/// surfaceDestroyed, its swapchain remade for surfaceChanged — and runs on a thread of its own (<see cref="AndroidRenderLoop"/>). The app
-/// itself only sets the engine's environment (<see cref="PrepareEngine"/>), hands the surface over and closes with the game's own exit; the
-/// menus and controls are the engine's. The other landscape direction is a 180° turn at the same surface size: the compositor rotates the
-/// presented frames and pre-rotates the touches, so the engine sees one unchanged surface and needs nothing of its own for the flip.
+/// on, one SurfaceView filling the window. The engine thread is made by the first surfaceCreated and lives with the Activity, not with the
+/// surface — Android destroys the surface whenever the Activity stops, so a surfaceDestroyed only hands the window's going to the engine
+/// (<see cref="AndroidRenderLoop.Detach"/>: the frames park with the world and device alive), the next surfaceCreated hands it the new window
+/// to draw on again (no re-boot, no loading screen), and surfaceChanged remakes the swapchain; only <see cref="OnDestroy"/> stops the engine —
+/// or a surface lost while the game is still loading, which ends the run as it always did. The app itself only sets the engine's environment
+/// (<see cref="PrepareEngine"/>), hands the surface over and closes with the game's own exit; the menus and controls are the engine's. The
+/// other landscape direction is a 180° turn at the same surface size: the compositor rotates the presented frames and pre-rotates the touches,
+/// so the engine sees one unchanged surface and needs nothing of its own for the flip.
 /// </summary>
 [Activity(Label = "Meitou", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar.Fullscreen",
     ScreenOrientation = ScreenOrientation.SensorLandscape, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize
@@ -36,7 +39,8 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     const int NavigationBarsType = 2;
 
     /// <summary>
-    /// The engine thread over the surface; null between surfaceDestroyed and the next surfaceCreated.
+    /// The engine thread over the Activity's window; made by the first surfaceCreated, kept across the surface losses that follow, and gone
+    /// only with the Activity (or when a lost surface ended a not-yet-booted run — the next surfaceCreated then remakes it).
     /// </summary>
     AndroidRenderLoop? _loop;
 
@@ -129,8 +133,10 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     }
 
     /// <summary>
-    /// The surface exists: its ANativeWindow starts the engine thread, which boots the device and the loading screen on it. The game ending on
-    /// its own (its exit button) closes the Activity too; a teardown the Activity drives never reaches that notice.
+    /// A surface exists. The first one starts the engine thread on it; a later one hands the Activity's new window to the parked engine
+    /// (<see cref="AndroidRenderLoop.Attach"/>), which draws the same world on it again — no boot, no loading screen. An engine whose thread
+    /// ended (its exit button, a fault, or a boot cancelled by an earlier lost surface) is replaced for this surface. The game ending on its
+    /// own closes the Activity too; a teardown the Activity drives never reaches that notice.
     /// </summary>
     public void SurfaceCreated(ISurfaceHolder? holder)
     {
@@ -138,8 +144,23 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
         if (surface is null) return;
 
         var frame = holder!.SurfaceFrame;
-        _loop?.Dispose();
-        _loop = AndroidRenderLoop.Start(WindowHandle(surface), frame?.Width() ?? 0, frame?.Height() ?? 0);
+        int width = frame?.Width() ?? 0;
+        int height = frame?.Height() ?? 0;
+
+        if (_loop is { EngineFinished: true } gone)
+        {
+            Console.WriteLine("droid   the old engine thread is gone: this surface gets a fresh boot");
+            gone.Dispose();
+            _loop = null;
+        }
+
+        if (_loop is { } loop)
+        {
+            loop.Attach(WindowHandle(surface), width, height);
+            return;
+        }
+
+        _loop = AndroidRenderLoop.Start(WindowHandle(surface), width, height);
         _loop.GameExited += () => RunOnUiThread(Finish);
     }
 
@@ -149,13 +170,11 @@ public sealed partial class MainActivity : Activity, ISurfaceHolderCallback
     public void SurfaceChanged(ISurfaceHolder? holder, Format format, int width, int height) => _loop?.SetSize(width, height);
 
     /// <summary>
-    /// The surface is about to go: stop the engine first, so no Vulkan object outlives it.
+    /// The surface is about to go: the engine lets go of the window before this returns, so no Vulkan object outlives it — the boot was
+    /// reached, its frames park over the live world and this loop lives for the next surface (<see cref="AndroidRenderLoop.Detach"/>);
+    /// still loading, the run ends as it always did. The loop itself stays either way.
     /// </summary>
-    public void SurfaceDestroyed(ISurfaceHolder? holder)
-    {
-        _loop?.Dispose();
-        _loop = null;
-    }
+    public void SurfaceDestroyed(ISurfaceHolder? holder) => _loop?.Detach();
 
     /// <summary>
     /// And when the Activity itself goes, the same teardown in case the surface callback was skipped, and the IME bridge's unhooking

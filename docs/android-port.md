@@ -16,9 +16,11 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 ## APK host
 
 - `src/Meitou.Droid`: a `net11.0-android` Debug APK host, id `com.meitou.android`, assembly `meitou-android`, min API 26. One `MainActivity`
-  (full-screen landscape, `SensorLandscape`: it follows the phone into either landscape direction) holds one `SurfaceView`; each live surface
-  gets a render thread (`AndroidRenderLoop`) running the engine, so the Vulkan device is created and released inside the surface's lifetime
-  (`Console` goes to logcat through `LogcatWriter`, tag `Meitou`). The navigation bar is hidden while the game runs (the corner hotkeys reach
+  (full-screen landscape, `SensorLandscape`: it follows the phone into either landscape direction) holds one `SurfaceView`; the engine thread its
+  **first** surface starts (`AndroidRenderLoop`) then lives with the Activity, not the surface (background and foreground below), so the Vulkan
+  device and world survive the surface losses Android forces on a stopped Activity and later surfaces re-attach to the parked engine. Only
+  `OnDestroy`, the game's own exit, and — until the world booted — a lost surface end it (`Console` goes to logcat through `LogcatWriter`, tag
+  `Meitou`). The navigation bar is hidden while the game runs (the corner hotkeys reach
   the screen's edge): the insets controller from API 30, the decor's sticky-immersive flags below it, re-asserted on every window focus and on
   the configuration change the Activity takes from turning the phone (it declares `Orientation`/`ScreenSize`, so a turn never recreates it). It
   must not run inside `OnCreate`: the window has no decor view or insets controller before its content is attached, and the call crashes the
@@ -38,11 +40,41 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - The APK must stand alone: `EmbedAssembliesIntoApk` (a Debug fast-deploy APK carries no managed assemblies otherwise) and
   `AndroidLinkMode=None` — nothing is trimmed from the shipped assemblies.
 
+## Background and foreground
+
+- Android destroys the `SurfaceView`'s surface whenever the Activity stops (HOME, screen-off, another app in front). The engine loop separates that
+  window's going from the run's end: after the world boots (`AndroidGameLoop` signals `IAndroidSurfaceHost.EngineBooted`), a lost surface **parks**
+  the frames instead of ending them, and the next surface draws the same world again — no re-boot, no loading screen. Before the boot there is
+  nothing to keep, and a surface lost while loading still ends the run as it always did (the loading steps cancel on `IsClosed`; the next surface
+  starts a fresh loop and a fresh boot).
+- The park (all on the engine thread, inside `AndroidGameLoop.RunFrames`): `VulkanPresenter.DropSwapchain()` then `VulkanDevice.ReplaceSurface(default)`
+  leave no Vulkan object naming the window, the host acknowledges (`SurfaceReleased`) and may release its `ANativeWindow` reference, the mixer's master
+  gain (`WwisePlayer.Gain`) goes to 0 so nothing is heard behind the home screen, the desktop's focus-loss trio releases input (Highlight cancel,
+  `CancelSharedPress`, `ReleaseAll`), and no frame runs — no `Session.Advance`, so no game time passes and the world stands still. The parked engine
+  waits on `WaitForSurfaceChange`; the resume makes the new window's `CreateSurface` on the live device, restores the gain, and the presenter rebuilds
+  its swapchain at the next `BeginFrame` (it was marked stale by the drop). The paused stretch spends no frame `dt`: the clock reads on from where the
+  player left it. `IAndroidSurfaceHost` carries the news (attach/detach, boot verdict, release ack, the wait); `AndroidRenderLoop` owns one engine
+  thread and its window reference for the Activity's whole life, and the window reference is only ever released on the UI thread after the ack.
+- A swipe-kill from recents or a low-memory kill ends the process and the next start is a full cold boot — Android's own doing, not the port's.
+- **Observed** on the x64 emulator (API 36) 2026-12-30: HOME-45 s and screen-off cycles each logged `surface lost: frames paused` then
+  `surface back ... (no boot)` — one `engine start` line throughout, the same PID, one extra `swapchain` line per return, the title menu drawn
+  unchanged, and the frame counter frozen for the parked stretch (a relaunch took 376 ms against 4.5 s cold); `dumpsys meminfo` while parked held
+  TOTAL PSS ~2.3 GB with the world alive; a mid-boot HOME cancelled cleanly (`loading cancelled: the surface was closed`, `engine ended, exit 0`)
+  and the next surface logged `this surface gets a fresh boot`; `am kill` while parked brought back a full cold boot.
+- **Verified** on the S25 2026-12-30 (quickloaded world, Day 3): HOME and screen-off/doze cycles each logged `surface lost: frames paused` then
+  `surface back ... (no boot)` with one `engine start` line and the same PID throughout, one extra `swapchain` line per return, and a foreground in
+  37–47 ms against ~790 ms cold; 60 s parked moved the HUD clock only ~4 game minutes (the ~5 s of foreground around it at 1x — the park's own share
+  is nil; the foreground control moves ~12 game min per real min); `dumpsys meminfo` parked held TOTAL PSS 4.3–5.2 GB; taps drive the interface after
+  the re-attach (the speed plate toggled 2x/1x on it); the backgrounded track reads `mutedState:opControlAudio` besides the loop's own gain-0 mute;
+  a mid-boot HOME cancelled and re-booted fresh as on the emulator; swipe-killing the parked card in recents brought the full cold boot back.
+  The phone's pre-change `log.txt` held 94 `engine start` lines across one install — the every-alt-tab reload this removes.
+
 ## The surface seam
 
 - `VulkanDeviceOptions.CreateSurface` + `InstanceExtensions` (`Rendering/Gpu/Core/`) let a host app give the device its surface.
   `AndroidSurfaceFactory` (`Rendering/Display/AndroidVulkan.cs`) adds `VK_KHR_android_surface` and makes the surface from an `ANativeWindow`
-  pointer; `IAndroidSurfaceHost` (`Rendering/Display/AndroidSurface.cs`) is what the host app implements. `MainActivity` takes the pointer with
+  pointer; `IAndroidSurfaceHost` (`Rendering/Display/AndroidSurface.cs`) is what the host app implements — the surface, its size, and the
+  background-and-foreground news above. `MainActivity` takes the pointer with
   the NDK's `ANativeWindow_fromSurface` (Mono.Android binds no `ANativeWindow`).
 - `VulkanDevice.RequireLoader` names `libvulkan.so` on Android (its linker namespace's soname; desktop keeps `libvulkan.so.1` et al.).
 - `GameHost.Run` takes the `AndroidGameLoop` when `RunExternalSurface` was handed a surface (`GameHost.Android.cs`) — runtime dispatch, since
@@ -274,7 +306,8 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   The field also takes itself back once (`OnFocusChanged`) if anything else takes it while a game field is open.
 - Show and hide never disturb the picture: the window's soft-input mode is `adjustNothing | stateAlwaysHidden` with `noExtractUi|noFullscreen` IME
   flags, so the surface is never resized and the swapchain never rebuilds — **Verified** on the S25: across boots and dozens of show/hide/focus
-  cycles (including mid-field IME switches) `log.txt` shows the swapchain line once per boot only, at boot. The engine's focus edge catches every way
+  cycles (including mid-field IME switches) `log.txt` shows the swapchain line once per boot only, at boot (a background and its return adds one
+  more each, Background and foreground above). The engine's focus edge catches every way
   a field closes (click-outside commit, Enter, Escape, the window closing, backgrounding), so the keyboard never outlives its field by more than a
   frame; the back key closes the keyboard without the game seeing it, and the next touch re-raises it while a field is still open.
 - While a typing session runs the phone shows a console-style entry overlay (`Ui/Mobile/ImeOverlay`, added last in the arrangement so it sits

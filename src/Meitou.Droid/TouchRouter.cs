@@ -12,8 +12,9 @@ namespace Meitou.Droid;
 public sealed partial class MainActivity
 {
     /// <summary>
-    /// The touch → synthetic-mouse router; made at the first touch and lives with the Activity (across a surface lost and remade, the
-    /// engine thread is fresh and the pointer's pixel scale is re-reported with the next touch).
+    /// The touch → synthetic-mouse router; made at the first touch and lives with the Activity (across a surface lost and remade the engine
+    /// thread keeps running, paused between; the reports' sizes — the pointer's pixel scale among them — ride with every touch anyway, so
+    /// the new surface's scale reaches the adapter with the first touch after it).
     /// </summary>
     TouchRouter? _touch;
 
