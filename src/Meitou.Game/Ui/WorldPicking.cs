@@ -587,7 +587,8 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The right button's target under the pixel, with characters selected (docs/game/ui-input.md "Building picking and selection"): the nearest
-    /// along the ray of a character with a quick order, a ground item, a container, a door, a rock, a town turret, a town machine (a farm by its
+    /// along the ray of a character (any character hit ends the walk there, so it never falls through to a move), a ground item, a container,
+    /// a door, a rock, a town turret, a town machine (a farm by its
     /// plot, a machine among a house's furniture), a site that is an object (unfinished, a machine, storage, furnace or turret) and
     /// a code mod's object, as the original's pick walks its hits nearest first. What a building seen from outside hides is left out (each helper's
     /// <see cref="PlayerInterface.Hidden"/> test, the original's floor rule). A plain building is not a candidate: it takes the click only when
@@ -605,9 +606,11 @@ sealed class WorldPicking(PlayerInterface player)
         {
             Offer(Picked.Character, PickWhereAt(p, c => c.Id == order.Target)?.T ?? 0);
         }
-        else if (PickWhereAt(p, _ => true) is { } any && player.Session.CharacterOf(any.Id) is { } held && player.ContextMenuWindow.HasMenu(held))
+        else if (PickWhereAt(p, _ => true) is { } any)
         {
-            Offer(Picked.Character, any.T);   // no quick order, but a held click opens its menu
+            // A character the ray meets ends the walk (FUN_140800250, docs/game/ui-input.md "Quick right click on a character"): its quick order,
+            // its held-click menu, or nothing, but the click never falls through to a move or to what stands behind it.
+            Offer(Picked.Character, any.T);
         }
 
         var item = player.GroundItemPicks.PickGroundItemAt(p);

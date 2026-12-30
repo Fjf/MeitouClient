@@ -402,13 +402,6 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="target"/> has a menu (<see cref="CharacterMenu"/>), without building it: a row of its cage's or of its own.
-    /// </summary>
-    internal bool HasMenu(CharacterSnapshot target) => CageOf(target) is { } cage
-        ? player.Furniture.CageVerbs(cage).Count > 0 || cage.OccupantSelection && Verbs(target).Count > 0
-        : Verbs(target).Count > 0;
-
-    /// <summary>
     /// The cage <paramref name="target"/> is held in; null when it is in none.
     /// </summary>
     CageSpot? CageOf(CharacterSnapshot target) =>
