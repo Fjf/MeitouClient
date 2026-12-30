@@ -7,8 +7,9 @@ namespace Meitou.Game.Ui.Mobile;
 
 /// <summary>
 /// The phone's corner cluster (docs/android-port.md "Mobile HUD"): a cog button at the top left toggles the menu drawer (the saves, build, the
-/// floors, help, the settings, the windows and the pause menu) grown down and right from it; a plate at the top right always shows the clock and
-/// money, the speed steps and the drag-mode switch; two buttons at the bottom left toggle the stats popup and the orders popup, which render
+/// floors, help, the settings, the windows and the pause menu) grown down and right from it; a plate the painter fills at the top right always
+/// shows the money and clock, the pause and speed-step plates and the drag-mode switch; two buttons at the bottom left toggle the stats popup and
+/// the orders popup, which render
 /// anchored at the bottom-left and grow up from the buttons, never in the desktop's corners. Their content is what the HUD's bindings already hold
 /// this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the layout widgets of the panels they replace stay hidden while the flag
 /// runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size whatever the window does; the geometry is base pixels
@@ -27,12 +28,13 @@ static class MobileHud
     const string OrderAction = "meitou:order.";
 
     /// <summary>
-    /// The panels of the desktop that the phone's cluster replaces, by layout name (the information panel's extending part goes with it, and the
-    /// clock, money, floor and speed panels whose content the time element and the drawer carry).
+    /// The panels of the desktop that the phone's cluster replaces, by layout name (the information panel's extending part goes with it, the
+    /// clock, money, floor and speed panels whose content the time element and the drawer carry, and the squad bar — its tabs, its page and its
+    /// own cells — whose place the roster row takes with the cells it draws itself).
     /// </summary>
     static readonly string[] HiddenPanels =
     [
-        "InformationPanel", "ExtendingPanel", "MedicalPanel", "BountyPanel", "TimeMoneyPanel", "FloorPanel", "SpeedButtonsPanel",
+        "InformationPanel", "ExtendingPanel", "MedicalPanel", "BountyPanel", "TimeMoneyPanel", "FloorPanel", "SpeedButtonsPanel", "SquadPanel",
     ];
 
     internal const float Margin = 12, Disc = 60, Gap = 10, Pad = 14, ColumnGap = 12, ButtonSize = 56, ButtonGap = 6;
@@ -44,9 +46,15 @@ static class MobileHud
     const int ValueTextPixels = 18, HeaderTextPixels = 22;
 
     /// <summary>
-    /// The panel of the faithful HUD at the screen's bottom right, and the information group's and the time, floor and speed panels at the left,
-    /// are laid out but not shown: the cluster carries their content. The squad bar keeps its place unless the cluster sits where it lies, which
-    /// it then clears.
+    /// The cluster controls' state colours (the discs' and the plates' alike): plain fill, caption ink, hovered and lit fills — brighter fill
+    /// and rim while open or lit, never a side bar.
+    /// </summary>
+    static readonly Vector4 ClusterFill = new(0.14f, 0.13f, 0.12f, 0.92f), ClusterInk = new(0.90f, 0.88f, 0.83f, 1f),
+        ClusterHover = new(0.24f, 0.22f, 0.20f, 0.94f), ClusterLit = new(0.31f, 0.28f, 0.23f, 1f);
+
+    /// <summary>
+    /// The panel of the faithful HUD at the screen's bottom right, and the information group's, the time, floor and speed panels and the squad
+    /// bar, are laid out but not shown: the cluster carries the first group's content and the roster replaces the bar.
     /// </summary>
     internal static void BindHud(PlayerInterface player, UiBindings b)
     {
@@ -64,13 +72,6 @@ static class MobileHud
                     else b.HiddenWidgets.Add(panel);
                 }
             }
-
-        if (player.FaithfulHud.Find("SquadPanel") is { } squad)
-        {
-            var at = squad.Position.RelativeTo(screen, squad.RealPosition);
-            float clear = (Margin + Disc + Gap) * PlayerInterface.MobileUiScale;
-            if (at.X < clear) b.Positions["SquadPanel"] = at with { X = clear };
-        }
     }
 
     /// <summary>
@@ -167,32 +168,48 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The clock and money, the pause and speed steps (the lit one as the HUD lights it) and, right of the plate, the drag-mode switch reading
-    /// <see cref="MobileControls.Active"/> (unset: selection) whose toggle goes through the same seam. The element sits at the top right corner,
-    /// always shown.
+    /// The money right-aligned over the clock, the pause and speed steps (the lit one as the HUD lights it) and, right of the plate, the
+    /// drag-mode switch reading <see cref="MobileControls.Active"/> (unset: selection) whose toggle goes through the same seam. The element sits at
+    /// the top right corner, always shown, and is drawn wholly in the cluster's own language: the painter fills its plate and the steps' plates,
+    /// so nothing of it waits on a MyGUI skin. The plate reserves its width by the widest of the money line, the clock line and the speed row, so
+    /// no amount or date can make two texts share pixels.
     /// </summary>
     static void AddTimeElement(PlayerInterface player, List<UiControl> controls, UiBindings b, IReadOnlyList<string> speedCaptions,
         UiRect screen, float s)
     {
-        float plateW = ActionsWidth() * s, d = Disc * s, m = Margin * s;
+        string clock = b.Text.GetValueOrDefault("clock", ""), money = b.Text.GetValueOrDefault("MoneyAmountText", "");
+        float rowW = (speedCaptions.Count * (ButtonSize + ButtonGap) - ButtonGap) * s;
+        float plateW = Math.Max(MeasureHeaderWidth(player, clock, s), MeasureHeaderWidth(player, money, s)) + 2 * Pad * s;
+        plateW = Math.Max(plateW, rowW + 2 * Pad * s);
+
+        float d = Disc * s, m = Margin * s;
         var plate = new UiRect(screen.Width - m - d - Gap * s - plateW, m, plateW, TimeHeight() * s);
-        controls.Add(Plate("mobile-time-panel", plate));
+        controls.Add(ClusterPlate("mobile-time-panel", plate));
         string ink = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBoxSkin");
 
         float innerX = plate.X + Pad * s, innerW = plate.Width - 2 * Pad * s;
-        controls.Add(Text("mobile-time-clock", new(innerX, plate.Y + Pad * s, innerW, 12 * s), b.Text.GetValueOrDefault("clock", ""),
-            "Left VCenter", ink, HeaderTextPixels));
-        controls.Add(Text("mobile-time-money", new(innerX, plate.Y + (Pad + 16) * s, innerW, 12 * s),
-            b.Text.GetValueOrDefault("MoneyAmountText", ""), "Left VCenter", ink, HeaderTextPixels));
+        controls.Add(Text("mobile-time-money", new(innerX, plate.Y + Pad * s, innerW, 12 * s), money, "Right VCenter", ink, HeaderTextPixels));
+        controls.Add(Text("mobile-time-clock", new(innerX, plate.Y + (Pad + 16) * s, innerW, 12 * s), clock, "Left VCenter", ink,
+            HeaderTextPixels));
 
         float y = plate.Y + (Pad + 34) * s;
         for (int i = 0; i < speedCaptions.Count; i++)
-            controls.Add(GameButton($"mobile-speed-{i}", new(innerX + i * (ButtonSize + ButtonGap) * s, y, ButtonSize * s, ButtonSize * s),
-                speedCaptions[i], b.Actions.GetValueOrDefault($"TimeSpeedButton{i + 1}", $"meitou:speed.{i}"), true));
+            controls.Add(ClusterPlateButton($"mobile-speed-{i}",
+                new(innerX + i * (ButtonSize + ButtonGap) * s, y, ButtonSize * s, ButtonSize * s),
+                speedCaptions[i], b.Actions.GetValueOrDefault($"TimeSpeedButton{i + 1}", $"meitou:speed.{i}")));
 
         bool pan = MobileControls.Active?.DragPansCamera ?? false;
         controls.Add(Round("mobile-dragmode", ActionPrefix + "dragmode", "", new(screen.Width - m - d, m, d, d), pan, pan ? "pan" : "select"));
     }
+
+    /// <summary>
+    /// The width <paramref name="text"/> takes at the time header's pixel size (the <c>FontPixels</c> path the line itself draws at), through the
+    /// frame's text measurer; a part share of the pixels per letter when no painter measures yet (off the render loop, as in tests).
+    /// </summary>
+    static float MeasureHeaderWidth(PlayerInterface player, string text, float s) =>
+        player.MeasureUiPixelText(text, 0f, HeaderTextPixels, s) is { } measured
+            ? MathF.Ceiling(measured.Width)
+            : text.Length * HeaderTextPixels * 0.52f;
 
     /// <summary>
     /// The menu drawer: the saves, build, the floors, help, the settings (the server's own shown only while a server connection offers it; the
@@ -285,7 +302,7 @@ static class MobileHud
     static float StatsWidth() => 2 * Pad + StatsLabel + StatsBar + StatsValue + 3 * 6;
 
     /// <summary>
-    /// The width of the orders popup and the time plate in base pixels: four buttons and the padding.
+    /// The orders popup's width in base pixels: four buttons and the padding.
     /// </summary>
     static float ActionsWidth() => 2 * Pad + 4 * ButtonSize + 3 * ButtonGap;
 
@@ -300,6 +317,12 @@ static class MobileHud
     static float TimeHeight() => 2 * Pad + 34 + ButtonSize;
 
     /// <summary>
+    /// The bottom of the phone's top-right element in screen pixels (the time plate; the drag disc hangs within it). The banner stack starts
+    /// under it and the feedback button waits there too (<see cref="FeedbackPanel"/>, docs/android-port.md "Mobile HUD").
+    /// </summary>
+    internal static float TopRightBottom => (Margin + TimeHeight()) * PlayerInterface.MobileUiScale;
+
+    /// <summary>
     /// The menu drawer's width in base pixels: three tiles and the padding.
     /// </summary>
     static float DrawerWidth() => 2 * Pad + DrawerColumns * DrawerTileW + (DrawerColumns - 1) * ButtonGap;
@@ -309,6 +332,22 @@ static class MobileHud
     /// </summary>
     static UiControl Plate(string name, UiRect at) =>
         new(name, "Widget", at, "", "", "Kenshi_FloatingPanelSkin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true);
+
+    /// <summary>
+    /// A plate in the cluster's own drawn language (<see cref="UiPainter.MobilePlateType"/>, no MyGUI skin involved): the painter fills its
+    /// rounded rect and rim in the cluster's state colours; it takes the presses over its own area, so the world under it does not.
+    /// </summary>
+    static UiControl ClusterPlate(string name, UiRect at) =>
+        new(name, UiPainter.MobilePlateType, at, "", "", "", true, new Dictionary<string, string>(), ClusterFill, Pickable: true);
+
+    /// <summary>
+    /// A square button in the cluster's own drawn language: a <see cref="ClusterPlate"/> with a centred caption at the button's pixels, lit (the
+    /// brighter fill and rim) while its action is the frame's active one.
+    /// </summary>
+    static UiControl ClusterPlateButton(string name, UiRect at, string caption, string action) =>
+        new(name, UiPainter.MobilePlateType, at, caption, action, "", true,
+            new Dictionary<string, string> { ["TextAlign"] = "Center VCenter", ["FontPixels"] = ButtonTextPixels.ToString() },
+            ClusterFill, ClusterInk, ClusterHover, ClusterLit, Pickable: true);
 
     /// <summary>
     /// One text line: the standard face at <paramref name="pixels"/>, in <paramref name="ink"/>, aligned by <paramref name="align"/>; the text
@@ -358,7 +397,6 @@ static class MobileHud
         if (icon is not null) properties[UiPainter.DiscIconProperty] = icon;
 
         return new(name, UiPainter.MobileDiscType, at, caption, action, "", true, properties,
-            new Vector4(0.14f, 0.13f, 0.12f, 0.92f), new Vector4(0.90f, 0.88f, 0.83f, 1f),
-            new Vector4(0.24f, 0.22f, 0.20f, 0.94f), new Vector4(0.31f, 0.28f, 0.23f, 1f), Pickable: true);
+            ClusterFill, ClusterInk, ClusterHover, ClusterLit, Pickable: true);
     }
 }

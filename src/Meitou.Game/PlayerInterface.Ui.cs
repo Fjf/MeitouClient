@@ -1582,9 +1582,9 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The phone's corner cluster over the classic HUD's controls (<see cref="Ui.Mobile.MobileHud"/>): its popups show what this frame's bindings
-    /// hold — the medical rows the panel itself lists, the speed steps' own captions, the pause button marked as the HUD marks it (bars, not a
-    /// word) and the order toggles lit as the orders panel lights them. Runs only with <see cref="MobileUi"/>; the desktop arrangement never gains
-    /// a control from it.
+    /// hold — the medical rows the panel itself lists, the order toggles lit as the orders panel lights them, and the speed steps captioned from
+    /// the buttons' own speed table (<see cref="ButtonSpeed"/>, the pause one marked with bars rather than a word). Runs only with
+    /// <see cref="MobileUi"/>; the desktop arrangement never gains a control from it.
     /// </summary>
     void AddMobileCluster(List<UiControl> controls, UiBindings b)
     {
@@ -1754,12 +1754,15 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Top relative Y where Faithful HUD notification banners start, pushed below <c>PausedPanel</c> or <c>LoadingPanel</c> whenever visible in the
-    /// top-center band so banners never overlap them.
+    /// top-center band so banners never overlap them, and under the phone's top-right element wherever the flag runs.
     /// </summary>
     float FaithfulBannerStartY(List<UiControl> controls)
     {
         float startY = 0.012f;
         if (Width <= 0f || Height <= 0f) return startY;
+
+        // The phone's time element hangs over the band's right end (docs/android-port.md "Mobile HUD"): a card reaching it starts under it.
+        if (MobileUi) startY = MathF.Max(startY, Ui.Mobile.MobileHud.TopRightBottom / Height);
 
         foreach (var c in controls)
         {

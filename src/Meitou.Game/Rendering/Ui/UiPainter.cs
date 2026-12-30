@@ -52,9 +52,26 @@ public sealed partial class UiPainter : IDisposable
     internal const string MobileDiscType = "MobileDisc", DiscIconProperty = "DiscIcon";
 
     /// <summary>
+    /// The type of a control drawn as the phone cluster's plate: a rounded rect and its rim in the control's own state colours (brighter fill and
+    /// rim while selected or hovered, never a bar), its caption centred over it. The square sibling of a <see cref="MobileDiscType"/> disc: the
+    /// time element's backing plate, its speed-step buttons and the roster's squad-bar plate take it, so none of them depends on a MyGUI skin.
+    /// </summary>
+    internal const string MobilePlateType = "MobilePlate";
+
+    /// <summary>
     /// Sides of a <see cref="MobileDiscType"/> button's disc (a straight-sided wheel, in keeping with the game's faceted UI).
     /// </summary>
     const int DiscSegments = 24;
+
+    /// <summary>
+    /// A <see cref="MobilePlateType"/>'s corner radius and rim as shares of its smaller side.
+    /// </summary>
+    const float PlateCorner = 0.16f, PlateRim = 0.05f;
+
+    /// <summary>
+    /// Slices of a <see cref="MobilePlateType"/> corner's quarter wheel.
+    /// </summary>
+    const int PlateCornerSteps = 4;
 
     /// <summary>
     /// A control property (pixels): the smallest its caption is drawn, in place of the frame's minimum text size; a code mod's character panel line
@@ -634,6 +651,13 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (c.Type == MobilePlateType)
+        {
+            PaintMobilePlate(c, b, clip, widgetState, selected, width, height, pass);
+            PaintCaption(c, b, clip, widgetState, selected, width, height, minimumTextPixels, pass);
+            return;
+        }
+
         if (c.Type == Multiplayer.ServerShield.ControlType)
         {
             Multiplayer.ServerShield.Draw(b, c.Background with { W = c.Background.W * Alpha(c.Properties) }, _overlay.Triangle);
@@ -691,9 +715,7 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintMobileDisc(UiControl c, UiRect b, UiRect clip, string state, bool selected, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        var fill = !c.Enabled ? c.DisabledColour ?? Darken(c.Background, 0.6f)
-            : selected ? c.ActiveColour ?? Darken(c.Background, 2f)
-            : state == "highlighted" ? c.HoverColour ?? Darken(c.Background, 1.5f) : c.Background;
+        var fill = MobileStateFill(c, state, selected);
         fill.W *= Alpha(c.Properties);
         if (fill.W <= 0.001f) return;
 
@@ -715,6 +737,65 @@ public sealed partial class UiPainter : IDisposable
         if (c.Properties.GetValueOrDefault(DiscIconProperty) is { Length: > 0 } icon) PaintDiscIcon(icon, centre, radius, rim, c);
         _overlay.Flush(width, height, clip, pass);
     }
+
+    /// <summary>
+    /// The phone cluster's plate: a rounded rect whose rim is the outer band of the plate brightened, drawn as the band under a fill copy cut in
+    /// by the rim. Its state colours and what they mean are the disc's (<see cref="MobileStateFill"/>); its caption goes on after, centred.
+    /// </summary>
+    void PaintMobilePlate(UiControl c, UiRect b, UiRect clip, string state, bool selected, int width, int height, DebugOverlay.OverlayPass pass)
+    {
+        var fill = MobileStateFill(c, state, selected);
+        fill.W *= Alpha(c.Properties);
+        if (fill.W <= 0.001f) return;
+
+        float small = MathF.Min(b.Width, b.Height), corner = small * PlateCorner, rim = MathF.Max(2f, small * PlateRim);
+        FillRoundedRect(b, corner, Darken(fill, 2.3f));
+        FillRoundedRect(new(b.X + rim, b.Y + rim, Math.Max(0, b.Width - 2 * rim), Math.Max(0, b.Height - 2 * rim)),
+            Math.Max(0, corner - rim), fill);
+        _overlay.Flush(width, height, clip, pass);
+    }
+
+    /// <summary>
+    /// A rounded rect filled with <paramref name="colour"/>: the middle bar, the two side bars and a quarter wheel at each corner.
+    /// </summary>
+    void FillRoundedRect(UiRect r, float corner, Vector4 colour)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+
+        corner = MathF.Min(corner, MathF.Min(r.Width, r.Height) / 2);
+        _overlay.Rect(r.X + corner, r.Y, r.X + r.Width - corner, r.Y + r.Height, colour);
+        _overlay.Rect(r.X, r.Y + corner, r.X + corner, r.Y + r.Height - corner, colour);
+        _overlay.Rect(r.X + r.Width - corner, r.Y + corner, r.X + r.Width, r.Y + r.Height - corner, colour);
+
+        float right = r.X + r.Width, bottom = r.Y + r.Height;
+        float step = MathF.Tau / (4 * PlateCornerSteps);
+        QuarterWheel(new(r.X + corner, r.Y + corner), corner, MathF.PI, step, colour);
+        QuarterWheel(new(right - corner, r.Y + corner), corner, 1.5f * MathF.PI, step, colour);
+        QuarterWheel(new(right - corner, bottom - corner), corner, 0f, step, colour);
+        QuarterWheel(new(r.X + corner, bottom - corner), corner, 0.5f * MathF.PI, step, colour);
+    }
+
+    /// <summary>
+    /// A quarter wheel's triangles, about <paramref name="centre"/> from angle <paramref name="from"/> over a quarter turn, in
+    /// <paramref name="step"/>-sized slices.
+    /// </summary>
+    void QuarterWheel(Vector2 centre, float radius, float from, float step, Vector4 colour)
+    {
+        for (int i = 0; i < PlateCornerSteps; i++)
+        {
+            float a0 = from + i * step, a1 = from + (i + 1) * step;
+            _overlay.Triangle(centre, centre + radius * Unit(a0), centre + radius * Unit(a1), colour);
+        }
+    }
+
+    /// <summary>
+    /// The fill a phone cluster control (a <see cref="MobileDiscType"/> disc or a <see cref="MobilePlateType"/> plate) shows in its state: its
+    /// disabled, selected or hovered colour when it carries one, else its plain fill brightened partway (its own colours, never the desktop's).
+    /// </summary>
+    static Vector4 MobileStateFill(UiControl c, string state, bool selected) =>
+        !c.Enabled ? c.DisabledColour ?? Darken(c.Background, 0.6f)
+        : selected ? c.ActiveColour ?? Darken(c.Background, 2f)
+        : state == "highlighted" ? c.HoverColour ?? Darken(c.Background, 1.5f) : c.Background;
 
     /// <summary>
     /// The mode glyph inside a cluster disc, in the control's text colour: <c>"pan"</c> cross arrows, <c>"cog"</c> the menu wheel, <c>"select"</c>

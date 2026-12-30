@@ -407,7 +407,9 @@ sealed class FeedbackPanel(PlayerInterface player)
             if (tabsLeft > w + 16 * scale) right = tabsLeft;
         }
 
-        return new(right - w - 8 * scale, 8 * scale, w, h);
+        // On the phone the time element wears the top-right corner (docs/android-port.md "Mobile HUD"): the button waits just under it.
+        float y = player.MobileUi ? Ui.Mobile.MobileHud.TopRightBottom + 8 * scale : 8 * scale;
+        return new(right - w - 8 * scale, y, w, h);
     }
 
     /// <summary>
