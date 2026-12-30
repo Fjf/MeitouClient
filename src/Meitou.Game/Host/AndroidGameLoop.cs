@@ -381,6 +381,10 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         host.CharacterEditor.OpenPendingEditor();
         host.CharacterEditor.ResumeAfterCreation();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
+        // The desktop's PlaceSceneCameras' title step: it holds the title's swap of the character source (and the rest of the title's view),
+        // and running it every frame is what hands them back to the gameplay when the title closes. Without it the game drew the title's
+        // staged characters — parked far outside the world — and none of the world's.
+        host.TitleScreen.ApplyTitleCamera();
         host.BuildingSync.UpdateBuildings();
 
         DrawGameFrame();
