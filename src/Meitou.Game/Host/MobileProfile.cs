@@ -45,14 +45,21 @@ static class MobileProfile
     static readonly int DesktopFrameFps = new UserConfig().FpsLimit;
 
     /// <summary>
-    /// The camera turn rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultRotateSpeed">6</see> doubled. The
+    /// The camera turn rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultRotateSpeed">6</see> tripled. The
     /// twist feed tops out at one rotate-key hold a frame, so a wrist turning faster than ~0.9° a frame already ran the camera at the key's own pace and
-    /// no feeding rule could catch up (the pace's own history: 0.9° per hold, then 0.72°, then 0.48°, with the user still asking for more — the phone
-    /// report of 2026-12-30, "make rotation 2x faster"); the camera's degrees per key-second is the only lever left, and the slider carries it to 50.
-    /// A finger's twist is range-limited where a mouse stroke is not, which is why the phone doubles the game's rate rather than the desktop. The key is
-    /// the settings' own Camera rotation speed (<see cref="UserConfig.CameraRotateSpeed"/>), so the menu edits the boot's default and an explicit value wins.
+    /// no feeding rule could catch up (the pace's own history: 0.9° per hold, then 0.72°, then 0.48°, with the user still asking for more); the camera's
+    /// degrees per key-second is the only lever left, and the slider carries it to 50. The phone took it to 12 on the report "make rotation 2x faster" of
+    /// 2026-12-30, and to 18 on the same day's felt-good follow-up "another 50% faster". A finger's twist is range-limited where a mouse stroke is not,
+    /// which is why the phone raises the game's rate rather than the desktop. The key is the settings' own Camera rotation speed
+    /// (<see cref="UserConfig.CameraRotateSpeed"/>), so the menu edits the boot's default and an explicit value wins.
     /// </summary>
-    const float MobileCameraRotateSpeed = 2 * Data.World.KenshiCamera.DefaultRotateSpeed;
+    const float MobileCameraRotateSpeed = 3 * Data.World.KenshiCamera.DefaultRotateSpeed;
+
+    /// <summary>
+    /// The rate the phone's first doubling shipped with, kept so a config still holding it reads as untouched and rides up to
+    /// <see cref="MobileCameraRotateSpeed"/>; a value the settings menu or a launch flag set to anything else stays.
+    /// </summary>
+    const float EarlierMobileCameraRotateSpeed = 2 * Data.World.KenshiCamera.DefaultRotateSpeed;
 
     /// <summary>
     /// The value <see cref="UserConfig.CameraRotateSpeed"/> holds on a config whose Camera rotation speed no one moved, same rule as <see cref="DesktopFrameFps"/>.
@@ -97,11 +104,13 @@ static class MobileProfile
 
     /// <summary>
     /// The phone's camera turn rate on a fresh config: the Camera rotation speed key set to <see cref="MobileCameraRotateSpeed"/> and saved as
-    /// <see cref="ApplyFrameLimit"/> saves the cap, so the settings menu shows and edits the boot's default and an explicit value always wins.
+    /// <see cref="ApplyFrameLimit"/> saves the cap, so the settings menu shows and edits the boot's default and an explicit value always wins
+    /// (a config still at the desktop's default or at the phone's earlier shipped default counts as nobody's choice, see
+    /// <see cref="EarlierMobileCameraRotateSpeed"/>).
     /// </summary>
     internal static void ApplyCameraRotateSpeed(UserConfig config)
     {
-        if (config.CameraRotateSpeed != DesktopCameraRotateSpeed) return;
+        if (config.CameraRotateSpeed != DesktopCameraRotateSpeed && config.CameraRotateSpeed != EarlierMobileCameraRotateSpeed) return;
 
         config.CameraRotateSpeed = MobileCameraRotateSpeed;
         config.Save();

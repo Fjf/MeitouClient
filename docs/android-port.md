@@ -148,7 +148,15 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
     unreadable on the phone. The one-finger drag needs no mode switch (touch
     gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is.
   - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
-    and values the panel binds, in the game's own life-bar skins). The actions popup holds the squad orders — medic, rescue, rest, block, hold,
+    and values the panel binds, in the game's own life-bar skins). While its popup is open a third round disc appears **beside the stats button, to
+    its right**, and flips the popup's content to a skills view: the desktop character sheet's own stats — its whole attributes panel (Strength,
+    Toughness, Dexterity, Perception, uppercased as the sheet draws them), the combat panel's melee lines before its Ranged heading (Attack,
+    Defence, Dodging, Martial arts) and its athletics panel (Athletics, Swimming), the sheet's `StatPanels` order, ten rows, its weapons, thievery,
+    sciences and trades panels left out for the popup's height — under the sheet's own labels (`StatsWindow.StatLabel`) at the whole level it shows
+    (the current number truncated, never rounded, #514) for the same character the orders tiles read. Tapping the disc returns the medical view; the
+    stats button closes the popup as before and it reopens medical. Every line in the popup, both views, draws in the cluster's white caption ink
+    (`ClusterInk`): the text box skin's ink the rows first took was dark on the plate's dark fill and unreadable on the phone (S25). The actions
+    popup holds the squad orders — medic, rescue, rest, block, hold,
     passive, ranged (aim), sneak, taunt, the run/walk/crawl cycle, select all and attack move — each firing the same `InputAction` its desktop key or
     numpad binding does (numpad orders per `InputBindings`: block KP0, hold KP1, passive KP2, aim KP3, sneak KP4, taunt KP5, cycle run KP6, medic
     KP7/H, rescue KP8/J, rest L, ` = select all, X = attack move). Popups anchor at the bottom-left and grow up from the buttons; with both open the
@@ -200,7 +208,7 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   presses the move actions' own keys per axis. Every frame of a not-yet-muted hold spends its twist degrees on the rotate actions' own keys
   (Q / E) at one frame's hold per **0.48°** — a third of the key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns
   nearly twice as fast as the fingers turn (1:1 felt sluggish, and the `0.72°` first cut still lagged the user's turns).
-   A fresh phone config also doubles the key's own step (the settings' Camera rotation speed starts at **12**, `MobileProfile`; the phone-only "make rotation 2x faster" of 2026-12-30 - one hold a frame is the most any feeding gives, so the camera's degrees per key-second is the lever), and the menu's slider edits it. The direction is the
+   A fresh phone config also raises the key's own step to 3x the game's (the settings' Camera rotation speed starts at **18**, `MobileProfile`; the phone-only "make rotation 2x faster" of 2026-12-30, then "another 50 %" the same day - one hold a frame is the most any feeding gives, so the camera's degrees per key-second is the lever), and the menu's slider edits it. The direction is the
   camera's, not the fingers': a screen-clockwise twist presses its **rotate-right** key, so the world swings the other way under the fingers
   the way a map app's two-finger turn reads. **Observed** (recognizer probe and builds, 2026-12-30): latch, gate and paces are probe-proved
   and tuned from the phone's first look round; a real two-finger stroke still waits for a hand on the S25, adb injecting one pointer only.
