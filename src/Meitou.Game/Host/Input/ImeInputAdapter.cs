@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading;
 
 namespace Meitou.Game.Host.Input;
 
@@ -88,6 +89,36 @@ public static class ImeInputAdapter
     /// engine thread, and the app marshals to its own.
     /// </summary>
     public static event Action<ImeFocus?>? FocusChanged;
+
+    /// <summary>
+    /// Whether a typing session is on: the typing focus is on a box that wants the keyboard (not read-only). What gates the phone's IME
+    /// overlay (<see cref="Ui.Mobile.ImeOverlay"/>); reads the engine thread's state, the same the last <see cref="FocusChanged"/> carried.
+    /// </summary>
+    public static bool SessionActive => s_reported is { ReadOnly: false };
+
+    /// <summary>
+    /// The keyboard's height in the content view's pixels — the window's ime inset bottom (<c>src/Meitou.Droid/ImeBridge.cs</c>), 0 while
+    /// nothing reported it or it is hidden. The UI thread writes it, the engine thread's overlay draws with it.
+    /// </summary>
+    static int s_keyboardHeightViewPx;
+
+    /// <summary>
+    /// The app's report of the keyboard's height; see <see cref="s_keyboardHeightViewPx"/>. Logs each new non-zero height — the number
+    /// a misplaced entry plate gets read from (<see cref="Ui.Mobile.ImeOverlay"/>).
+    /// </summary>
+    public static void SetKeyboardHeight(int viewPixels)
+    {
+        viewPixels = Math.Max(0, viewPixels);
+        if (Volatile.Read(ref s_keyboardHeightViewPx) == viewPixels) return;
+
+        Volatile.Write(ref s_keyboardHeightViewPx, viewPixels);
+        if (viewPixels > 0) Console.WriteLine($"android   ime: keyboard height {viewPixels} view px");
+    }
+
+    /// <summary>
+    /// The keyboard's height in view pixels, <see cref="SetKeyboardHeight"/>; <see cref="Ui.Mobile.ImeOverlay"/> scales it to the surface.
+    /// </summary>
+    public static int KeyboardHeightViewPx => Volatile.Read(ref s_keyboardHeightViewPx);
 
     /// <summary>
     /// The engine the focus and the queue were last read for; a remade surface boots a fresh one and <see cref="Advance"/> adopts it.

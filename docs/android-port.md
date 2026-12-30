@@ -158,6 +158,13 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   cycles (including mid-field IME switches) `log.txt` shows the swapchain line once per boot only, at boot. The engine's focus edge catches every way
   a field closes (click-outside commit, Enter, Escape, the window closing, backgrounding), so the keyboard never outlives its field by more than a
   frame; the back key closes the keyboard without the game seeing it, and the next touch re-raises it while a field is still open.
+- While a typing session runs the phone shows a console-style entry overlay (`Ui/Mobile/ImeOverlay`, added last in the arrangement so it sits
+  over the screens themselves): the whole view under a 30 %-black plane and one plate of the cluster's plate language, 60 % of the screen's
+  width, showing the focused field's **live** text and a caret — the same white and caption ellipsis rule as the cluster, a password box
+  mirrored as bullets. It mirrors, never edits: its controls are never pickable, touches and typing go to the real field exactly as without
+  it, and it leaves with the session. The plate centres in the space left above the keyboard, whose height the app reports from the window's
+  **ime insets** (still dispatched under `adjustNothing`; the S25's Honeyboard reports 638 px in landscape); a device that reports no height
+  gets the plate at 40 % of the screen height instead.
 - Caveats, all **Observed** on the S25: under `adjustNothing` the landscape keyboard covers the screen's bottom half, and the dialog fields that sit
   there (the name box) are hidden while typing — the caret keeps working under the cover; a field's caret stays at the game's end of the text (the
   IME always edits at its own caret, which the bridge parks at the end, so mid-word editing stays a desktop gesture); and Honeyboard swallows the

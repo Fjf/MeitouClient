@@ -1526,6 +1526,9 @@ sealed partial class PlayerInterface
         // After the screens: a mod's text box may lie in one (screen controls) as well as on the overlay.
         FaithfulScreens.ArrangeOverlayEdits(controls);
 
+        // Last, over the screens themselves: the phone's IME entry overlay while a typing session runs (docs/android-port.md "Soft keyboard").
+        if (MobileUi) Ui.Mobile.ImeOverlay.Add(this, controls);
+
         // Last: the portraits the overlay, the screens' extension controls and the screen overrides ask for share the atlas cells.
         return [.. RecordPortraits.Resolve(controls)];
     }

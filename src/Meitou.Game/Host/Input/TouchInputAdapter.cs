@@ -806,6 +806,16 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
+    /// A distance in the view's pixels as the surface's (the <see cref="SurfacePixels"/> scale on one axis): the app reports the
+    /// keyboard's height in view pixels and the game's IME overlay draws in surface pixels. A height still unknown means 1:1.
+    /// </summary>
+    internal static float ViewToSurfaceY(float viewPixels)
+    {
+        nint viewHeight = Volatile.Read(ref s_viewHeight), surfaceHeight = Volatile.Read(ref s_surfaceHeight);
+        return viewHeight > 0 && surfaceHeight > 0 ? viewPixels * (float)surfaceHeight / viewHeight : viewPixels;
+    }
+
+    /// <summary>
     /// Surface pixels in one density-independent pixel: the screen's dpi over 160 (the dp's definition, in the view's own pixels) times the
     /// surface-over-view scale <see cref="SurfacePixels"/> uses. No density or no size reported means 1: a harness with no view, or the first
     /// frames of a boot, before the host read its view's resources.

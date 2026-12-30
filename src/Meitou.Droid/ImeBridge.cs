@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Android.Content;
 using Android.Text;
 using Android.Views;
@@ -53,7 +54,40 @@ public sealed partial class MainActivity
         frame.AddView(_ime, new FrameLayout.LayoutParams(1, 1));
 
         ImeInputAdapter.FocusChanged += OnEditFocusChanged;
+
+        // The keyboard's height rides the window's ime insets: adjustNothing never resizes the window, but the insets still dispatch when
+        // the keyboard shows and hides. The game's IME entry overlay centres its plate in the space left above that height.
+        if (OperatingSystem.IsAndroidVersionAtLeast(30)) frame.SetOnApplyWindowInsetsListener(new ImeInsetsReporter());
         SetContentView(frame);
+    }
+
+    /// <summary>
+    /// The root view's insets listener: forwards the ime inset's bottom (the keyboard's height in the content view's pixels; the game
+    /// scales it to the surface's) to <see cref="ImeInputAdapter.SetKeyboardHeight"/> and lets the insets on down.
+    /// </summary>
+    [SupportedOSPlatform("android30.0")]   // WindowInsets.GetInsets is 30; below it the overlay centres at its no-height fallback
+    sealed class ImeInsetsReporter : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        /// <summary>
+        /// The Java <c>WindowInsets.Type</c> bit for the keyboard, as <c>GetInsets</c> takes the raw mask (cf. MainActivity's bars bit).
+        /// </summary>
+        const int ImeType = 8;
+
+        /// <inheritdoc/>
+        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
+        {
+            try
+            {
+                ImeInputAdapter.SetKeyboardHeight(insets.GetInsets(ImeType).Bottom);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"android   ime: inset read failed ({e.GetType().Name})");   // a display-only extra never ends the game
+            }
+
+            // The view's own default handling (to its children): DispatchApplyWindowInsets here would re-enter this listener forever.
+            return v.OnApplyWindowInsets(insets)!;
+        }
     }
 
     /// <summary>
@@ -157,6 +191,7 @@ public sealed partial class MainActivity
     void ReleaseIme()
     {
         ImeInputAdapter.FocusChanged -= OnEditFocusChanged;
+        ImeInputAdapter.SetKeyboardHeight(0);
         _ime = null;
         _imeFocus = null;
     }

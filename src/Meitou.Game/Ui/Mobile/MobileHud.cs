@@ -46,9 +46,10 @@ static class MobileHud
 
     /// <summary>
     /// The cluster controls' state colours (the discs' and the plates' alike): plain fill, caption ink, hovered and lit fills — brighter fill
-    /// and rim while open or lit, never a side bar.
+    /// and rim while open or lit, never a side bar. Internal: the IME entry overlay plates its mirrored-text plate in the same two looks
+    /// (<see cref="ImeOverlay"/>).
     /// </summary>
-    static readonly Vector4 ClusterFill = new(0.14f, 0.13f, 0.12f, 0.92f), ClusterInk = new(0.90f, 0.88f, 0.83f, 1f),
+    internal static readonly Vector4 ClusterFill = new(0.14f, 0.13f, 0.12f, 0.92f), ClusterInk = new(0.90f, 0.88f, 0.83f, 1f),
         ClusterHover = new(0.24f, 0.22f, 0.20f, 0.94f), ClusterLit = new(0.31f, 0.28f, 0.23f, 1f);
 
     /// <summary>

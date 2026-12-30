@@ -312,6 +312,12 @@ internal sealed class HudComposer : IDisposable
     public bool CapturesKeyboard => _input.CapturesKeyboard;
 
     /// <summary>
+    /// The active inline editor's text buffer, or null while no box is being edited: what the phone's IME overlay mirrors
+    /// (docs/android-port.md "Soft keyboard").
+    /// </summary>
+    public string? ActiveEditText => _input.EditingId != 0 ? _input.EditBuffer : null;
+
+    /// <summary>
     /// The native Meitou HUD's hovered tooltip as the last frame ended (consumed by <see cref="TooltipRuntime"/>); null when a surface painted later
     /// covers its widget.
     /// </summary>

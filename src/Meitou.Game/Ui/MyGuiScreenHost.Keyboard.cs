@@ -213,6 +213,12 @@ public sealed partial class MyGuiScreenHost
     public (bool MultiLine, bool Password, bool ReadOnly)? EditHints =>
         _edit is null ? null : (_edit.MultiLine, _edit.Password, _edit.ReadOnly);
 
+    /// <summary>
+    /// The focused box's text as the field paints it (no caret), null without an edit focus: what the phone's IME overlay mirrors —
+    /// a password box is masked by the mirror, not here (<see cref="Host.Input.ImeInputAdapter"/>).
+    /// </summary>
+    public string? FocusedEditText => _edit?.Text;
+
     #endregion
 
     #region Focus and buttons
