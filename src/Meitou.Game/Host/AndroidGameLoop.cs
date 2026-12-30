@@ -5,6 +5,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 
 namespace Meitou.Game.Host;
@@ -30,10 +31,11 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
     /// <summary>
     /// The game frames' cap, read as the other loops read it: the launch flag's, else the config key the settings' Frame limit slider
-    /// saves (a fresh phone config comes with the boot's own 30, <see cref="MobileProfile.ApplyFrameLimit"/>). The presenter is
+    /// saves (a fresh phone config comes with the boot's own 30, <see cref="MobileProfile.ApplyFrameLimit"/>); the settings' slider moves it
+    /// live, as the desktop's does. The presenter is
     /// vsync-locked, so the cap lands as whole refreshes between presents (<see cref="FrameWait"/>), never a busy spin.
     /// </summary>
-    readonly int _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
+    int _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
 
     /// <summary>
     /// Seconds taken off the wait for a capped frame, so the wait ends just before its next frame is due and the swapchain's acquire rounds
@@ -66,6 +68,18 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
     /// The text painter the loading screen draws with; the host keeps it too (<see cref="LoadingHost.Overlay"/>) and frees it with the screen.
     /// </summary>
     DebugOverlay? _overlay;
+
+    /// <summary>
+    /// The settings window over the game frames, as the desktop's and Metal's loops hold theirs (<see cref="CreateSettingsMenu"/>);
+    /// null when no overlay came to build it with, which leaves the Options button logging its verdict as before.
+    /// </summary>
+    SettingsMenu? _settings;
+
+    /// <summary>
+    /// The frame limit as it was when the settings menu was made; <see cref="SaveSettings"/> writes the config's Frame limit only
+    /// once it moved off this (<see cref="SettingsLink.SaveDisplayChoices"/>'s rule on the desktop).
+    /// </summary>
+    int _initialFpsLimit;
 
     /// <summary>
     /// The world booted: the loop draws game frames rather than the loading screen's own.
@@ -198,6 +212,7 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             // whose showcase menu reads the same session.
             SettingsLink.ApplyUserConfig(host, host.Player);
             ApplyMobileProfile();
+            CreateSettingsMenu();
             ConnectScreenActions();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
             PrecompileActiveShaders();
@@ -266,8 +281,8 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
     /// <summary>
     /// The interface's actions — the other loops' screen-action hookup, whose absence left the title and menu buttons dead on the phone: the
-    /// save, load, new game, feedback and main-menu requests go to the host; the exit button ends the run. The options button is left: the phone
-    /// has no settings menu to open (the desktop's is made for keyboard and mouse), which the tap says in the log.
+    /// save, load, new game, feedback and main-menu requests go to the host; the exit button ends the run. The options button opens the settings
+    /// window made by <see cref="CreateSettingsMenu"/>; where no overlay let that menu be made the tap says so in the log.
     /// </summary>
     void ConnectScreenActions()
     {
@@ -276,14 +291,98 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
 
     /// <summary>
     /// One action of the game's screens: the host takes its part (<see cref="HostInput.TakeScreenAction"/>); the run's end stops the frames and
-    /// the app closes its window with them.
+    /// the app closes its window with them; the options button opens the settings window over the frames.
     /// </summary>
     void OnScreenAction(MyGuiEvent e)
     {
         var rest = host.Input.TakeScreenAction(e);
         if (rest == HostInput.ScreenActionRest.Options)
-            Console.WriteLine("android   options: the phone has no settings menu to open yet");
+        {
+            if (_settings is { } menu) menu.Visible = true;
+            else Console.WriteLine("android   options: the phone has no settings menu to open: no overlay built it at boot");
+        }
         else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
+    }
+
+    /// <summary>
+    /// The phone's settings window, the desktop's own (<see cref="SettingsMenu"/>) — the absence the user's cog→Menu→Options found dead
+    /// (2026-12-30): the title and menu screens' Options button only logged a verdict, and the drawer's Options tile stayed disabled, because
+    /// this loop never made the menu <see cref="SettingsLink.Connect"/> hands out. It is built the way <see cref="MobileProfile.ApplyTier"/>
+    /// builds its throwaway one (the live <see cref="SettingsPanel"/> over the loading screen's overlay), kept live and linked to the running
+    /// game, and draws over the interface as the desktop's does. A fresh config's values are already the Low tier's from
+    /// <see cref="ApplyMobileProfile"/>; a config the menu saved takes its own rows at boot, the desktop's order (the Metal loop's
+    /// <c>ApplySavedSettings</c>' shape — sliders, switches, choices, then the saved preset — minus the display keys and the command line's
+    /// run-only keys this loop's own command line never carries). Without the overlay there is no menu, as there is none to build the tier with.
+    /// </summary>
+    void CreateSettingsMenu()
+    {
+        if (_overlay is not { } overlay)
+        {
+            Console.WriteLine("android   options: the phone has no settings menu to open: no overlay to build it with");
+            return;
+        }
+
+        var values = WorldFrame.CreateSettingsPanel(overlay, host.Gpu, host.Render,
+            switches: WorldFrame.LiveSwitches(host.WorldOptions, () => host.Gpu, () => host.Camera, () => host.Render));
+        _settings = new SettingsMenu(host.Player, values, host.Session.Bindings, SaveSettings,
+            new Slider("Frame limit", 0, 360, () => _fpsLimit, v => _fpsLimit = (int)MathF.Round(v), "0",
+                Text: v => v <= 0 ? "Unlimited" : $"{v:0} fps"), host.Config);
+        SettingsLink.Connect(_settings, host);
+        host.AgentChannel.SettingsPanel = _settings;
+        _initialFpsLimit = _fpsLimit;
+
+        if (MobileProfile.Applies(host.Config))
+        {
+            Console.WriteLine(_settings.Tiers.StartLine());
+            return;
+        }
+
+        ApplySavedGraphics(values);
+        SettingsLink.ApplyUserConfig(host, host.Player);   // the rows just set into the live session, the boot's own step and order
+    }
+
+    /// <summary>
+    /// A config the settings menu saved gets its graphics back at the boot, in the desktop's order: the saved slider values, then the switches,
+    /// then the technique choices the launcher's keys stand for, then the saved preset over what none of those claimed. Android's command line
+    /// names no graphics and it has no display rows, so nothing is kept off the preset the way the desktop's run-only and display keys are.
+    /// </summary>
+    void ApplySavedGraphics(SettingsPanel values)
+    {
+        foreach (var slider in values.Sliders.Where(s => !WorldFrame.ChoiceSliders.Contains(s.Label)))
+            if (host.Config.Graphics.TryGetValue(slider.Label, out float value))
+                slider.Set(Math.Clamp(value, slider.Min, slider.Max));
+
+        foreach (var toggle in values.Toggles)
+            if (!LookPresets.HiddenSwitch(toggle.Label) && host.Config.Graphics.TryGetValue(SettingsMenu.SwitchKeyPrefix + toggle.Label, out float value))
+                toggle.Set(value >= 0.5f);
+
+        foreach (var choice in values.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label)))
+            if (host.Config.Graphics.TryGetValue(choice.Label, out float value))
+                choice.Set(Math.Clamp(value, choice.Min, choice.Max));
+
+        _settings!.Tiers.ApplySavedPreset();
+        Console.WriteLine(_settings.Tiers.StartLine());
+    }
+
+    /// <summary>
+    /// What closing the settings window writes, the desktop's <c>SaveSettings</c> part the phone has: the mods' Lua settings, the sliders and
+    /// switches into <see cref="UserConfig.Graphics"/>, the kept preset, the frame limit once the slider moved, and the key bindings. The
+    /// desktop's display choices (vsync, full screen) and its command-line run-only keys have no phone part; the config's UiMode does not
+    /// either, as the app runs Faithful whatever it holds.
+    /// </summary>
+    void SaveSettings()
+    {
+        host.Modding.FlushLuaSettings();
+        if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _initialFpsLimit = _fpsLimit;
+
+        foreach (var slider in _settings!.Sliders) host.Config.Graphics[slider.Label] = slider.Get();
+        foreach (var toggle in _settings.Toggles)
+            host.Config.Graphics[SettingsMenu.SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
+        _settings.Tiers.SavePreset();
+
+        host.Config.Bindings = host.Session.Bindings.ToDictionary();
+        host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
+        host.Config.Save();
     }
 
     /// <summary>
@@ -497,6 +596,9 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         {
             painter.Target = _presenter.Backbuffer;
             DrawInterface(painter, width, height);
+            // The settings window over the interface, as the desktop draws its panel after the HUD — and not into the feedback form's
+            // screenshot, which the desktop strips its own menus from too.
+            if (!feedbackShot && host.Player.UiVisible) _settings?.Draw(width, height);
         }
 
         if (host.Transitions.Covered && host.Loader.Screen is { } screen && _overlay is not null)

@@ -418,9 +418,17 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// A single finger went down. A press the interface takes, is under a cover, or precedes the world's boot goes to the game as its own
-    /// left press at once, so the widget keeps the live drag its sliders and scrollbars are made of. A press on the world only warps the
-    /// pointer and holds the physical button, and tells the game nothing: the game's box select starts 5 px from the press
+    /// The settings window made by <see cref="AndroidGameLoop"/>, and only while the world shows it: with a cover up the desktop's pointer
+    /// never reaches its panel either (the loading screen's click comes first there).
+    /// </summary>
+    SettingsMenu? Settings => !_host.Transitions.Covered && _host.AgentChannel.SettingsPanel is { Visible: true } menu ? menu : null;
+
+    /// <summary>
+    /// A single finger went down. While the settings window is up it takes the whole press, as the desktop loops hand their pointer to the
+    /// panel before anything else: the panel's own mouse machine keeps slider, scrollbar and window drags live, and a press it takes never
+    /// becomes a world tap or a right-click (its backdrop blocks the world there too). Otherwise: a press the interface takes goes to the game
+    /// as its own left press at once, so the widget keeps the live drag its sliders and scrollbars are made of. A press on the world only warps
+    /// the pointer and holds the physical button, and tells the game nothing: the game's box select starts 5 px from the press
     /// (<see cref="PlayerInterface.DragThreshold"/>) and a held finger wobbles further than that every time, so the press waits to be read
     /// as a tap or a drag (<see cref="MoveFinger"/> and <see cref="EndPointer"/>).
     /// </summary>
@@ -429,6 +437,13 @@ public sealed class TouchInputAdapter
         _downMs = Environment.TickCount64;
         _pressAt = at;
         _maxDragPx = 0f;
+        if (Settings is { } menu)
+        {
+            menu.MouseDown(at, MouseButton.Left);
+            _gesture = SingleGesture.SettingsPress;
+            return;
+        }
+
         // The world-bound test is the hit test itself, not MouseDown's return: the faithful HUD layer consumes every press's return value,
         // world presses included (its screens still forward the press to the world — the attack-move tile's order proves that).
         _pressWasWorld = PressLandsOnWorld(at);
@@ -473,14 +488,19 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// The primary finger moved. A forwarded press and a box select drag as they always did (the interface's hover, the held button's
-    /// story). A waiting world press hovers, and its stroke's furthest travel is what decides it: once that clears <see cref="TapSlopPx"/>
-    /// the press becomes the game's box select, and stays one however far the finger comes back. The finger left over from a finished
+    /// story); so does a press the settings window took, which the panel's own move handles (a dragged slider, scrollbar or window). A waiting
+    /// world press hovers, and its stroke's furthest travel is what decides it: once that clears <see cref="TapSlopPx"/> the press becomes
+    /// the game's box select, and stays one however far the finger comes back. The finger left over from a finished
     /// multi-finger gesture moves nothing.
     /// </summary>
     void MoveFinger(Vector2 at, InputState? input)
     {
         switch (_gesture)
         {
+            case SingleGesture.SettingsPress:
+                Settings?.MouseMove(at);
+                break;
+
             case SingleGesture.ForwardedPress:
             case SingleGesture.MarqueeDrag:
                 Drag(at, input);
@@ -534,7 +554,8 @@ public sealed class TouchInputAdapter
     /// The primary finger left. A waiting world press is a tap by the time it gets here (one that travelled further left it at
     /// <see cref="BeginMarquee"/>): its click cycle runs whole now, press and release in this frame (vanilla's click path has no hold-time
     /// limit either — a still long press released is a click, so the tap needs no timing of its own), except held still for
-    /// <see cref="LongPressMs"/>, which is the right button, or over open ground with the squad selected, which is a Move order
+    /// <see cref="LongPressMs"/>, which opens the target's context menu when it has one and is its right button when it has none
+    /// (<see cref="ContextMenuOpened"/>), or over open ground with the squad selected, which is a Move order
     /// (<see cref="WorldTapMoves"/>). A box select's release and a forwarded press's end the game's press as they always did; the
     /// multi-finger gesture's leftovers just end the state (their feeds stop at <see cref="EndFrame"/>).
     /// </summary>
@@ -551,9 +572,18 @@ public sealed class TouchInputAdapter
 
         switch (_gesture)
         {
+            case SingleGesture.SettingsPress:
+                Settings?.MouseUp(at, MouseButton.Left);
+                break;
+
             case SingleGesture.WorldHold:
                 input?.SetPointer(MouseButton.Left, false);
-                if (stillHold) RightTap(at, input);
+                if (stillHold)
+                {
+                    // Held still past the hold is the desktop's held right button: on a target with a context menu that menu opens at once
+                    // and stands for a tap; a target without one keeps the hold's meaning, the quick right-click (its order, a move).
+                    if (!ContextMenuOpened(at)) RightTap(at, input);
+                }
                 else if (WorldTapMoves(at)) { }
                 else
                 {
@@ -594,6 +624,20 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
+    /// The held-still press opened the target's context menu at the point at once, the way the desktop's held right button opens it past
+    /// <see cref="Ui.ContextMenuWindow.ContextHoldSeconds"/> (<see cref="HostInput.UpdateSharedPress"/>): the menu stands open, and its rows act
+    /// on a tap's release over them, a tap outside closing it (<see cref="Ui.ContextMenuWindow.ContextMenuRelease"/>). True when a menu opened;
+    /// false when the point has none and the hold keeps its meaning as a right-click.
+    /// </summary>
+    bool ContextMenuOpened(Vector2 at)
+    {
+        // TEMP DIAG (punch-list run) — remove.
+        var r = _host.Player is { } player && !_host.Transitions.Covered && player.TryOpenSharedContextMenu(at, ctrl: false, alt: false);
+        Console.WriteLine($"ctxdiag opened={r} at=({at.X:0},{at.Y:0}) player={_host.Player is not null} covered={_host.Transitions.Covered}");
+        return r;
+    }
+
+    /// <summary>
     /// A world tap with the squad selected over open ground: a plain Move order to the point under the finger, the phone's tap = walk (what a
     /// desktop right click on the ground orders). The tap keeps its click cycle when anything but open ground is under it (a character, a building,
     /// an item) or when nobody is selected, so inspection and selection behave as without it. Returns whether it ordered.
@@ -630,12 +674,16 @@ public sealed class TouchInputAdapter
     /// is fed. A waiting press just lets go of its physical button (nothing was latched, so the gesture clicks nothing). A press the game
     /// already took gets its release, which is the vanilla release at the finger's point: under the game's 5 px threshold that release is a
     /// click there, past it the box select lands on what the partial box holds — the price of a press the game already took, and the reason
-    /// a press that may become a tap keeps off the game's press until it knows what it is.
+    /// a press that may become a tap keeps off the game's press until it knows what it is. A press the settings window took gets its release
+    /// the same way: the panel's own click at the finger's point.
     /// </summary>
     void MultiBegin(InputState? input)
     {
         switch (_gesture)
         {
+            case SingleGesture.SettingsPress:
+                Settings?.MouseUp(_recognizer.PrimaryPosition, MouseButton.Left);
+                break;
             case SingleGesture.ForwardedPress:
             case SingleGesture.MarqueeDrag:
                 Release(_recognizer.PrimaryPosition, input);
@@ -695,7 +743,14 @@ public sealed class TouchInputAdapter
             }
         }
 
-        if (pinch != 0f) input!.AddWheel(pinch / PinchPixelsPerNotch);
+        if (pinch != 0f)
+        {
+            // The desktop's wheel order with the settings window up: the panel's scroll takes the notch first and the camera's zoom gets
+            // what it leaves (the window's Scroll answers true whatever it scrolled).
+            float steps = pinch / PinchPixelsPerNotch;
+            bool scrolled = Settings is { } menu && menu.Scroll(steps);
+            if (!scrolled) input!.AddWheel(steps);
+        }
         SteerPanKeys(input, pan);
         SteerTwistKeys(input, twist);
         SteerPitchKeys(input, pitch);
@@ -870,6 +925,12 @@ public sealed class TouchInputAdapter
         /// needs the drag as it happens.
         /// </summary>
         ForwardedPress,
+
+        /// <summary>
+        /// The settings window took the press (it is up, and no cover hides the interface): the panel's own mouse machine holds it, and the
+        /// press never becomes a world tap, a drag or a long-press right-click — the desktop's pointer is handed to the panel first too.
+        /// </summary>
+        SettingsPress,
 
         /// <summary>
         /// A world press waiting to be read: the pointer warped and its physical button held, the game told nothing until the finger's
