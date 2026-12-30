@@ -86,6 +86,12 @@ sealed partial class PlayerInterface
     internal bool MobileStatsOpen;
 
     /// <summary>
+    /// The phone's stats popup shows the lead's skill levels instead of the medical rows (the small disc beside the stats button toggles it;
+    /// the stats button's own press returns the popup to the medical view; <see cref="Ui.Mobile.MobileHud"/>).
+    /// </summary>
+    internal bool MobileStatsSkills;
+
+    /// <summary>
     /// The phone's actions popup is open over its corner button (<see cref="Ui.Mobile.MobileHud"/>).
     /// </summary>
     internal bool MobileActionsOpen;
@@ -2027,7 +2033,8 @@ sealed partial class PlayerInterface
         InterfaceSounds.Sound("General_Click");
         switch (c.Action[Ui.Mobile.MobileHud.ActionPrefix.Length..])
         {
-            case "stats": MobileStatsOpen = !MobileStatsOpen; break;
+            case "stats": MobileStatsOpen = !MobileStatsOpen; MobileStatsSkills = false; break;
+            case "skills": MobileStatsSkills = !MobileStatsSkills; break;
             case "actions": MobileActionsOpen = !MobileActionsOpen; break;
             case "drawer": MobileMenuOpen = !MobileMenuOpen; break;
             case "quicksave": QuickSaveTile(); break;
