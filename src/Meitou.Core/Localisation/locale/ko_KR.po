@@ -17382,8 +17382,8 @@ msgstr "adb가 응답하지 않았습니다."
 msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
 msgstr "Android SDK의 platform-tools(또는 Android Studio)를 설치하고 adb를 PATH에 추가하세요."
 
-msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
-msgstr "휴대폰에서 USB 디버깅을 켠 후 설정 → 개발자 옵션 → USB 디버깅으로 이동하세요."
+msgid "On the phone, turn on USB debugging: Settings > Developer options > USB debugging."
+msgstr "휴대폰에서 USB 디버깅을 켠 후 설정 > 개발자 옵션 > USB 디버깅으로 이동하세요."
 
 msgid "Confirm the RSA prompt on the phone to allow this computer."
 msgstr "이 컴퓨터를 허용하려면 휴대폰의 RSA 프롬프트를 확인하세요."

@@ -17382,8 +17382,8 @@ msgstr "adb が応答しませんでした。"
 msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
 msgstr "Android SDK の platform-tools(または Android Studio)をインストールし、adb を PATH に置いてください。"
 
-msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
-msgstr "スマートフォンで USB デバッグを有効にしてください:設定 → 開発者向けオプション → USB デバッグ。"
+msgid "On the phone, turn on USB debugging: Settings > Developer options > USB debugging."
+msgstr "スマートフォンで USB デバッグを有効にしてください:設定 > 開発者向けオプション > USB デバッグ。"
 
 msgid "Confirm the RSA prompt on the phone to allow this computer."
 msgstr "このコンピュータを許可するために、スマートフォン上の RSA 確認ダイアログを承認してください。"

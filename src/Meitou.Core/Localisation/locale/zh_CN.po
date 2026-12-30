@@ -18177,8 +18177,8 @@ msgstr "adb 没有响应。"
 msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
 msgstr "请安装 Android SDK 的 platform-tools(或 Android Studio),并把 adb 加入 PATH。"
 
-msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
-msgstr "请在手机上开启 USB 调试:设置 → 开发者选项 → USB 调试。"
+msgid "On the phone, turn on USB debugging: Settings > Developer options > USB debugging."
+msgstr "请在手机上开启 USB 调试:设置 > 开发者选项 > USB 调试。"
 
 msgid "Confirm the RSA prompt on the phone to allow this computer."
 msgstr "请在手机上确认 RSA 提示以允许此电脑。"

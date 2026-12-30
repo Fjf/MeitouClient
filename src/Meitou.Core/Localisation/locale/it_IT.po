@@ -17390,8 +17390,8 @@ msgstr "adb non ha risposto."
 msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
 msgstr "Installa le platform-tools dell'SDK Android (o Android Studio) e metti adb nel PATH."
 
-msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
-msgstr "Sul telefono, attiva il debug USB: Impostazioni → Opzioni sviluppatore → Debug USB."
+msgid "On the phone, turn on USB debugging: Settings > Developer options > USB debugging."
+msgstr "Sul telefono, attiva il debug USB: Impostazioni > Opzioni sviluppatore > Debug USB."
 
 msgid "Confirm the RSA prompt on the phone to allow this computer."
 msgstr "Conferma la richiesta RSA sul telefono per autorizzare questo computer."

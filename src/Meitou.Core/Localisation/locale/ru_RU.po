@@ -17398,8 +17398,8 @@ msgstr "adb не ответил."
 msgid "Install the Android SDK platform-tools (or Android Studio) and put adb on the PATH."
 msgstr "Установите platform-tools из Android SDK (или Android Studio) и добавьте adb в PATH."
 
-msgid "On the phone, turn on USB debugging: Settings → Developer options → USB debugging."
-msgstr "На телефоне включите отладку по USB: Настройки → Параметры разработчика → Отладка по USB."
+msgid "On the phone, turn on USB debugging: Settings > Developer options > USB debugging."
+msgstr "На телефоне включите отладку по USB: Настройки > Параметры разработчика > Отладка по USB."
 
 msgid "Confirm the RSA prompt on the phone to allow this computer."
 msgstr "Подтвердите запрос RSA на телефоне, чтобы разрешить этот компьютер."

@@ -307,7 +307,7 @@ public sealed class AndroidPage : UserControl
 
         _deviceBox!.IsVisible = false;
         _phoneLine.Text = (_unauthorized ? Tr("Confirm the RSA prompt on the phone to allow this computer.") : Tr("No phone connected."))
-            + "\n" + Tr("On the phone, turn on USB debugging: Settings → Developer options → USB debugging.");
+            + "\n" + Tr("On the phone, turn on USB debugging: Settings > Developer options > USB debugging.");
         _summary.Text = Tr("No phone");
     }
 
