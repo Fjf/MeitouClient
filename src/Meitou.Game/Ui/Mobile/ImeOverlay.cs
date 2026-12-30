@@ -24,25 +24,25 @@ static class ImeOverlay
     static readonly Vector4 Dim = new(0f, 0f, 0f, 0.30f);
 
     /// <summary>
-    /// The plate's width as a share of the screen's, and its height and the entry's glyphs in the screen's own pixels (an entry wants
-    /// generous type, not caption pixels; the painter's minimum text size can only raise these further).
+    /// The plate's width as a share of the screen's, and its height in the view's own pixels.
     /// </summary>
     const float PlateWidthShare = 0.6f, PlateHeightPixels = 128f;
 
     /// <summary>
-    /// The entry face's drawn pixels, and the caret glyph drawn at the text's end (the field owns the real caret; the plate mirrors it
+    /// The entry face's pixels, and the caret glyph drawn at the text's end (the field owns the real caret; the plate mirrors it
     /// whole, blinking included, only in spirit).
     /// </summary>
     const int EntryTextPixels = 48;
 
     /// <summary>
     /// The plate's text look: centred, one line at most, shrinking and ellipsizing by the phone's caption rule (the same look the
-    /// cluster's discs get, <see cref="UiPainter.MaxTextLinesProperty"/>), at the font's authored pixels — the painter scales those too.
+    /// cluster's discs get, <see cref="UiPainter.MaxTextLinesProperty"/>); <c>FontPixels</c> is the drawn pixel size as it is for
+    /// every other explicit-sized face (the phone's caption floor can only lift it).
     /// </summary>
-    static IReadOnlyDictionary<string, string> EntryLook(float authoredFontPixels) => new Dictionary<string, string>
+    static readonly IReadOnlyDictionary<string, string> EntryLook = new Dictionary<string, string>
     {
         ["TextAlign"] = "Center VCenter",
-        ["FontPixels"] = ((int)MathF.Round(authoredFontPixels)).ToString(CultureInfo.InvariantCulture),
+        ["FontPixels"] = EntryTextPixels.ToString(CultureInfo.InvariantCulture),
         [UiPainter.MaxTextLinesProperty] = "1",
     };
 
@@ -52,11 +52,6 @@ static class ImeOverlay
     static readonly IReadOnlyDictionary<string, string> Bare = new Dictionary<string, string>();
 
     /// <summary>
-    /// Whether the overlay's authored scale has been logged yet (<see cref="Add"/>): the number a mis-sized plate gets read from.
-    /// </summary>
-    static bool s_scaleLogged;
-
-    /// <summary>
     /// The overlay's controls — dim, plate, mirrored text — when the phone is mid a typing session; nothing otherwise, and never a
     /// pickable control. The arrangement calls this last, above the screens.
     /// </summary>
@@ -64,19 +59,12 @@ static class ImeOverlay
     {
         if (!ImeInputAdapter.SessionActive) return;
 
-        // The painter scales every control it draws by viewport height over 1080 times its own interface scale (UiPainter.Scale); the phone's
-        // setting rides there, not in PlayerInterface.InterfaceScale (which carries the phone's 2x factor on top). Authored geometry divides
-        // that scale out, so plate and caret land at the screen's own pixels.
-        float k = player.Height / 1080f * (player.UiPainter?.InterfaceScale ?? 1f);
-        if (!s_scaleLogged)
-        {
-            s_scaleLogged = true;
-            System.Console.WriteLine($"android   ime: entry overlay authored at scale {k:0.00}");
-        }
-
-        float screenW = player.Width / k, screenH = player.Height / k;
-
-        controls.Add(new UiControl("ime-dim", "Widget", new(0, 0, screenW, screenH), "", "", "", true, Bare, Dim, Pickable: false));
+        // Authored in the view's own pixels: the painter takes a control's bounds raw (PaintControlParts rects and MobilePlate draw c.Bounds
+        // as screen pixels — only fonts and skins ride the interface scale), so this is the same raw full-screen rect the working scrims
+        // use (Ui/Hud/HudEditOverlay's edit dim, MobileHud's screen rect). Dividing by that scale, as an earlier cut did, left the plane
+        // short of the view's edges on a rotated phone, where scale and viewport height disagree.
+        controls.Add(new UiControl("ime-dim", "Widget", new(0, 0, player.Width, player.Height), "", "", "", true, Bare, Dim,
+            Pickable: false));
 
         var (text, password) = FocusedText(player);
         string shown = (password ? new string('•', text.Length) : text.Replace('\n', ' ')) + "|";
@@ -85,13 +73,13 @@ static class ImeOverlay
         // No reported height (a device that never dispatched an ime inset under adjustNothing): 40 % of the screen height, above where
         // the landscape keyboard sits; with one, the plate centres in what is left above it (a 100-tall view with a 50-tall keyboard
         // centres at 25).
-        float centreY = (keyboardPx > 0 ? (player.Height - keyboardPx) / 2 : player.Height * 0.4f) / k;
+        float centreY = keyboardPx > 0 ? (player.Height - keyboardPx) / 2 : player.Height * 0.4f;
 
-        float width = screenW * PlateWidthShare, height = PlateHeightPixels / k;
-        var plate = new UiRect((screenW - width) / 2, centreY - height / 2, width, height);
+        float width = player.Width * PlateWidthShare;
+        var plate = new UiRect((player.Width - width) / 2, centreY - PlateHeightPixels / 2, width, PlateHeightPixels);
         controls.Add(new UiControl("ime-plate", UiPainter.MobilePlateType, plate, "", "", "", true, Bare, MobileHud.ClusterFill,
             MobileHud.ClusterInk, Pickable: false));
-        controls.Add(new UiControl("ime-text", "Widget", plate, shown, "", "", true, EntryLook(EntryTextPixels / k), Vector4.Zero,
+        controls.Add(new UiControl("ime-text", "Widget", plate, shown, "", "", true, EntryLook, Vector4.Zero,
             MobileHud.ClusterInk, Pickable: false));
     }
 
