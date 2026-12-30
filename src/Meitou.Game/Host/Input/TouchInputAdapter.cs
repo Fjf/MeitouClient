@@ -25,9 +25,10 @@ enum TouchPhase
 }
 
 /// <summary>
-/// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> decides it: the answers the engine gets from touch for
-/// the mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; LongPress is the right button a still finger
-/// answers with, recognized on the single finger's still release (<see cref="TouchInputAdapter.LongPressMs"/>).
+/// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> decides it: the answers the engine gets from touch for the
+/// mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; CameraPitch takes the frame from a pair as soon as a
+/// third finger joins; LongPress is the right button a still finger answers with, recognized on the single finger's still release
+/// (<see cref="TouchInputAdapter.LongPressMs"/>).
 /// </summary>
 public enum TouchGesture
 {
@@ -52,6 +53,12 @@ public enum TouchGesture
     TwoFingerTwist,
 
     /// <summary>
+    /// Three or more fingers down, dragging together: the camera's tilt, what the pitch keys (, and . by default) do. The vertical drag
+    /// is all that counts; the pair's feeds pause while it owns the frame.
+    /// </summary>
+    CameraPitch,
+
+    /// <summary>
     /// A finger held still: the right button (Command), the mouse's other click. Recognized at the release of a still, world-bound press
     /// held <see cref="TouchInputAdapter.LongPressMs"/> (a quick right-click there).
     /// </summary>
@@ -70,17 +77,20 @@ readonly record struct TouchPointer(TouchPhase Phase, int PointerId, float X, fl
 /// synthetic state the control channel's headless feed proved works with no device attached (<see cref="GameLoop.FeedHeadlessMouse"/>):
 /// the position and buttons go into the holder the world's ticks poll (<c>ClientSession.Input</c>, <see cref="InputState"/>) and the hover
 /// and clicks go through the interface's own entries (<see cref="PlayerInterface.MouseDown"/>, <see cref="PlayerInterface.MouseMove"/> and
-/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera: their decided gesture pans with the pan keys' own step (the state
-/// <see cref="Cameras.StrategyCamera"/> reads for its keys and edges, fed here by injecting the keys the pan actions are bound to, so the
-/// engine's pan speed and every consumer of those keys stay untouched) and zooms through
-/// <see cref="InputState.AddWheel"/>, the wheel the camera's
-/// zoom consumes; a third gesture turns the camera on the rotate actions' own keys, injected as the pan injects its own and paced by the
-/// fingers' accumulated angle. A single finger's drag depends on <see cref="Mode"/>: a selection drag is the held left button as the
-/// mouse has it, a camera drag pans instead, and a tap is a click in both — as is every touch that lands on the interface, which is why
-/// the interface
-/// stays operable in either mode. Reports arrive on the app's UI thread through the static entries below (Mono.Android types never cross
-/// the seam: finger ids and view pixels only); the game loop calls <see cref="Advance"/> once per frame on the engine's thread, and the
-/// queue is the only state the two threads share besides the mode.
+/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera, and the only way to move it: their decided gesture pans with the pan
+/// keys' own step (the state <see cref="Cameras.StrategyCamera"/> reads for its keys and edges, fed here by injecting the keys the pan
+/// actions are bound to, so the engine's pan speed and every consumer of those keys stay untouched) and zooms through
+/// <see cref="InputState.AddWheel"/>, the wheel the camera's zoom consumes; the pair's turning line angle turns the camera on the rotate
+/// actions' own keys, injected as the pan injects its own and paced by the fingers' accumulated angle. Three fingers tilt it: their centre's
+/// vertical drag presses the pitch actions' own keys the same way, and it owns the frame — the pair feeds nothing while the third is down.
+/// One finger is the game's own mouse tools, and nothing else: a press the interface takes goes to it at once, so a widget keeps its live
+/// drag, and a press on the world waits for the finger to say what it means — travel past <see cref="TapSlopDp"/> is the game's box select,
+/// drawn live from where the finger went down, less than that is a tap, which is a click (a tap on open ground with the squad picked is a
+/// Move order, <see cref="WorldTapMoves"/>), and a tap held still for <see cref="LongPressMs"/> is the right button. Past the slop the
+/// gesture is a drag for good: a finger that comes back to where it started lets go of a collapsed box, never a click. Reports arrive on the
+/// app's UI thread through the static entries below (Mono.Android types never cross the seam: finger ids, view pixels and the screen's
+/// density only); the game loop calls <see cref="Advance"/> once per frame on the engine's thread, and the queue is the only state the two
+/// threads share.
 /// </summary>
 public sealed class TouchInputAdapter
 {
@@ -108,6 +118,15 @@ public sealed class TouchInputAdapter
     /// The content view's height, see <see cref="s_surfaceWidth"/>.
     /// </summary>
     static nint s_viewHeight;
+    /// <summary>
+    /// The screen's density in dpi, as the view's resources said it; 0 until they say one, which leaves a dp a pixel
+    /// (<see cref="PxPerDp"/>).
+    /// </summary>
+    static int s_densityDpi;
+    /// <summary>
+    /// Whether this screen's tolerances have been logged yet (<see cref="LogTolerances"/>).
+    /// </summary>
+    static bool s_tolerancesLogged;
 
     /// <summary>
     /// A finger went down at the view's pixels.
@@ -142,82 +161,31 @@ public sealed class TouchInputAdapter
         Volatile.Write(ref s_viewHeight, height);
     }
 
-    #endregion
-
-    #region The drag mode
-
     /// <summary>
-    /// The mode as an int, so the app's UI thread can set it while the engine's reads it.
+    /// The screen's density, the view's own <c>DisplayMetrics.DensityDpi</c>: what turns the tolerances' dp into the pixels the fingers
+    /// travel in. The view's, not the surface's, because the reports' pixels are the view's; <see cref="PxPerDp"/> makes the rest.
     /// </summary>
-    static int s_mode = (int)TouchDragMode.SelectionDrag;
-
-    /// <summary>
-    /// What a single-finger drag on the world does; see <see cref="TouchDragMode"/>. Settable from anywhere — the touch interface's mode
-    /// switch calls <see cref="SetMode"/> or <see cref="ToggleMode"/> — and every change raises <see cref="ModeChanged"/>. A gesture keeps
-    /// the mode its press started in; the next press uses the new one.
-    /// </summary>
-    public static TouchDragMode Mode
-    {
-        get => CurrentMode;
-        set => SetMode(value);
-    }
-
-    /// <summary>
-    /// The mode now.
-    /// </summary>
-    public static TouchDragMode CurrentMode => (TouchDragMode)Volatile.Read(ref s_mode);
-
-    /// <summary>
-    /// Raised after the mode changed, with the mode it changed to, on the thread that changed it.
-    /// </summary>
-    public static event Action<TouchDragMode>? ModeChanged;
-
-    /// <summary>
-    /// Switches the mode; nothing (no log, no event) when it already is <paramref name="mode"/>.
-    /// </summary>
-    public static void SetMode(TouchDragMode mode)
-    {
-        if (CurrentMode == mode) return;
-        Volatile.Write(ref s_mode, (int)mode);
-        string name = mode == TouchDragMode.CameraDrag ? "camera drag: one finger pans the camera" : "selection drag: one finger selects, as the mouse";
-        Console.WriteLine($"android   touch: {name}");
-        ModeChanged?.Invoke(mode);
-    }
-
-    /// <summary>
-    /// Switches between the two modes.
-    /// </summary>
-    public static void ToggleMode() => SetMode(CurrentMode == TouchDragMode.CameraDrag ? TouchDragMode.SelectionDrag : TouchDragMode.CameraDrag);
-
-    /// <summary>
-    /// The mode the interface's drag-mode disc shows and toggles (docs/android-port.md 'Mobile HUD'): the button and this adapter
-    /// share one state, so the disc's glyph always matches what a one-finger world drag does.
-    /// </summary>
-    public sealed class DragModeControls : Ui.Mobile.IMobileControls
-    {
-        /// <summary>The one instance; the interface assigns it to MobileControls.Active on the Android boot.</summary>
-        public static readonly DragModeControls Instance = new();
-
-        public bool DragPansCamera => CurrentMode == TouchDragMode.CameraDrag;
-
-        public bool ToggleDragMode()
-        {
-            ToggleMode();
-            return DragPansCamera;
-        }
-    }
+    public static void SetDensityDpi(int densityDpi) => Volatile.Write(ref s_densityDpi, densityDpi);
 
     #endregion
 
     #region The engine thread's frame
 
     /// <summary>
-    /// Pixels the pressing finger must travel before its press turns into a camera drag (<see cref="TouchDragMode.CameraDrag"/>), engine
-    /// choice from Android's tap slop rounded for a phone panel: under 20 px at the S25's ~420 dpi a press is a tap and its click, past it
-    /// the fingers mean to move the world. The game's own click-vs-box threshold is the smaller <see cref="PlayerInterface.DragThreshold"/>;
-    /// it never sees a world press here until the tap's click is synthesized whole.
+    /// How far a pressing finger may travel and still be a tap, in density-independent pixels: <c>16 dp</c>, double the platforms' own tap
+    /// slop (Android's is 8 dp) and some 45 px on the S25's ~450 dpi screen — a deliberate drag clears it inside a flick, a held finger's
+    /// wobble never does. The game's own click-vs-box threshold is the far smaller <see cref="PlayerInterface.DragThreshold"/>, which a world
+    /// press never sees until the drag is decided (<see cref="BeginMarquee"/>); <see cref="TapSlopPx"/> is this in surface pixels.
     /// </summary>
-    const float PanStartPx = 20f;
+    const float TapSlopDp = 16f;
+
+    /// <summary>
+    /// How far a finger may travel and still be a still hold — the right button's stillness — in density-independent pixels: the
+    /// tighter <c>12 dp</c> (~34 px on the S25), so a hold drifting with the skin is a drag and never a surprise right click. Read against the
+    /// stroke's furthest travel, so a wobble that came back does not make the hold still again; <see cref="LongPressSlopPx"/> is this in
+    /// surface pixels.
+    /// </summary>
+    const float LongPressSlopDp = 12f;
 
     /// <summary>
     /// Milliseconds a single-finger press must be held still to mean the right button (Command): the desktop's hold that opens the context
@@ -228,25 +196,27 @@ public sealed class TouchInputAdapter
     const long LongPressMs = 500;
 
     /// <summary>
-    /// The most a long press's finger may travel, surface px, beside the game's own 5 px click threshold
-    /// (<see cref="PlayerInterface.DragThreshold"/>) and the pan's <see cref="PanStartPx"/>: past it the fingers mean a box or a pan, never
-    /// a right click.
-    /// </summary>
-    const float LongPressSlopPx = 12f;
-
-    /// <summary>
-    /// Pixels of finger spread per wheel notch: a 1:1 spread of 200 px is one notch, one that takes the camera's zoom step
-    /// (<see cref="Cameras.StrategyCamera.ZoomBy"/> at <c>KenshiCamera.WheelNotchInput</c> 1.2) a fifth of the way to its 600-unit reference boom
-    /// — a comfortable two-thumb stroke across a phone screen is a dozen notches, 150 to well past 1000. Tunable.
+    /// Pixels a finger's spread per wheel notch: a 1:1 spread of 200 px is one notch, one that takes the camera's zoom step
+    /// (<see cref="Cameras.StrategyCamera.ZoomBy"/> at <c>KenshiCamera.WheelNotchInput</c> 1.2) a fifth of the way to its 600-unit reference
+    /// boom — a comfortable two-thumb stroke across a phone screen is a dozen notches, 150 to well past 1000. Tunable.
     /// </summary>
     const float PinchPixelsPerNotch = 200f;
 
     /// <summary>
     /// Degrees of finger twist that spend one frame's hold of a rotate key: the key's own step (at <c>KenshiCamera.YawKeyInput</c> 9 and
-    /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, so a slower twist turns the camera about as far as
-    /// the fingers turned and a faster one holds the key at the desktop's own rotate speed. Tunable.
+    /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, and spending the hold at <c>0.72°</c> — four fifths
+    /// of that — turns the camera a quarter faster than the fingers turn, the phone's pacing choice (a 1:1 twist was a sluggish turn).
+    /// Tunable.
     /// </summary>
-    const float TwistDegreesPerHold = 0.9f;
+    const float TwistDegreesPerHold = 0.72f;
+
+    /// <summary>
+    /// Pixels of a three-finger vertical drag that spend one frame's hold of a tilt key: a held tilt key tilts 12°/s (<c>mouse speed
+    /// tilt</c> 6 × the key's 2, <see cref="Cameras.StrategyCamera.TurnAndTilt"/>) so its frame covers ~0.2°, and 3 px a hold puts ~13° of
+    /// tilt in a comfortable 200 px drag and the whole pitch range in about a screen's height — one deliberate swipe from the game's
+    /// 30° start to straight down. Tunable.
+    /// </summary>
+    const float PitchPixelsPerHold = 3f;
 
     /// <summary>
     /// Pixels a frame's drag must move an axis for that axis's pan key to press: a still or drifting finger releases the keys (the camera
@@ -254,6 +224,16 @@ public sealed class TouchInputAdapter
     /// doing once, this only asks how hard they are moving now.
     /// </summary>
     const float PanAxisDeadzonePx = 1f;
+
+    /// <summary>
+    /// <see cref="TapSlopDp"/> in the surface's pixels, the space the recognizer reports travel in.
+    /// </summary>
+    static float TapSlopPx => TapSlopDp * PxPerDp();
+
+    /// <summary>
+    /// <see cref="LongPressSlopDp"/> in the surface's pixels.
+    /// </summary>
+    static float LongPressSlopPx => LongPressSlopDp * PxPerDp();
 
     /// <summary>
     /// The adapter of the live engine; a remade surface boots a fresh <see cref="GameHost"/> on the app's say-so, and
@@ -285,19 +265,32 @@ public sealed class TouchInputAdapter
     SingleGesture _gesture;
 
     /// <summary>
-    /// When the primary finger came down, <see cref="Environment.TickCount64"/>; with <see cref="_pressWasWorld"/> it decides a long
-    /// press at the release (see <see cref="LongPressMs"/>). Engine thread only.
+    /// When the primary finger came down, <see cref="Environment.TickCount64"/>; with the press's stillness it decides a long press at the
+    /// release (see <see cref="LongPressMs"/>). Engine thread only.
     /// </summary>
     long _downMs;
 
     /// <summary>
+    /// Where the primary finger came down, surface pixels: the corner a box select draws from, whatever the finger did since
+    /// (<see cref="BeginMarquee"/>). Engine thread only.
+    /// </summary>
+    Vector2 _pressAt;
+
+    /// <summary>
+    /// The most the waiting world press's finger has travelled since it came down, surface pixels: the stroke's intent, which a finger
+    /// returning to its start cannot undo. Engine thread only.
+    /// </summary>
+    float _maxDragPx;
+
+    /// <summary>
     /// Whether the primary finger's press went to the world rather than the interface (the interface's own presses — sliders, scrollbars,
-    /// window drags — never become right clicks). Engine thread only.
+    /// window drags — never become right clicks, and never wait to be read). Engine thread only.
     /// </summary>
     bool _pressWasWorld;
 
     /// <summary>
-    /// The keys the four pan actions are bound to, resolved at a pan's start (<see cref="ResolvePanKeys"/>); null when that gesture has none.
+    /// The keys the four pan actions are bound to, resolved at a two-finger gesture's start (<see cref="ResolvePanKeys"/>); null when that
+    /// gesture has none.
     /// </summary>
     Key? _panForward, _panBack, _panLeft, _panRight;
 
@@ -308,10 +301,22 @@ public sealed class TouchInputAdapter
     Key? _rotateLeft, _rotateRight;
 
     /// <summary>
+    /// The keys the two pitch actions are bound to, resolved at a multi-finger gesture's start (<see cref="ResolvePitchKeys"/>); null when
+    /// that gesture has none.
+    /// </summary>
+    Key? _pitchUp, _pitchDown;
+
+    /// <summary>
     /// Twist degrees banked since the rotate key last pressed, the fractional accumulator <see cref="SteerTwistKeys"/> spends one hold at a
     /// time (pinch's notches' shape for the angle). Engine thread only.
     /// </summary>
     float _twistCarryDeg;
+
+    /// <summary>
+    /// Drag pixels banked since a tilt key last pressed, the same accumulator shape as <see cref="_twistCarryDeg"/> for
+    /// <see cref="SteerPitchKeys"/>. Engine thread only.
+    /// </summary>
+    float _pitchCarryPx;
 
     /// <summary>
     /// An adapter over one live host; made by <see cref="Advance"/> the first time that host asks for its frame.
@@ -326,8 +331,23 @@ public sealed class TouchInputAdapter
     internal static void Advance(GameHost host)
     {
         if (s_engine is not { } adapter || !ReferenceEquals(adapter._host, host)) s_engine = adapter = new TouchInputAdapter(host);
+        LogTolerances();
         while (Inbox.TryDequeue(out var report)) adapter.Apply(report);
         adapter.EndFrame();
+    }
+
+    /// <summary>
+    /// Logs the two tolerances once, in dp and in the pixels this screen's density came to: the numbers a tap that misfired gets read
+    /// against. Waits for the host to have reported a density and both sizes, so the pixels are the screen's own.
+    /// </summary>
+    static void LogTolerances()
+    {
+        if (s_tolerancesLogged || Volatile.Read(ref s_densityDpi) <= 0 || Volatile.Read(ref s_viewWidth) <= 0) return;
+
+        s_tolerancesLogged = true;
+        float pxPerDp = PxPerDp();
+        Console.WriteLine($"android   touch: tap slop {TapSlopDp:0.#} dp = {TapSlopDp * pxPerDp:0} px, still-hold slop {LongPressSlopDp:0.#} dp =" +
+            $" {LongPressSlopDp * pxPerDp:0} px, {pxPerDp:0.00} surface px per dp");
     }
 
     /// <summary>
@@ -375,21 +395,24 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// A single finger went down. In <see cref="TouchDragMode.SelectionDrag"/> (and always for a press the interface takes, is under a
-    /// cover, or precedes the world's boot) this is today's press; in <see cref="TouchDragMode.CameraDrag"/> a press that lands on the
-    /// world only warps the pointer and holds the physical button, its click deferred to the release a tap gets (<see cref="EndPointer"/>)
-    /// and its movement given to the camera instead (<see cref="MoveFinger"/>).
+    /// A single finger went down. A press the interface takes, is under a cover, or precedes the world's boot goes to the game as its own
+    /// left press at once, so the widget keeps the live drag its sliders and scrollbars are made of. A press on the world only warps the
+    /// pointer and holds the physical button, and tells the game nothing: the game's box select starts 5 px from the press
+    /// (<see cref="PlayerInterface.DragThreshold"/>) and a held finger wobbles further than that every time, so the press waits to be read
+    /// as a tap or a drag (<see cref="MoveFinger"/> and <see cref="EndPointer"/>).
     /// </summary>
     void BeginFinger(Vector2 at, InputState? input)
     {
         _downMs = Environment.TickCount64;
+        _pressAt = at;
+        _maxDragPx = 0f;
         // The world-bound test is the hit test itself, not MouseDown's return: the faithful HUD layer consumes every press's return value,
         // world presses included (its screens still forward the press to the world — the attack-move tile's order proves that).
         _pressWasWorld = PressLandsOnWorld(at);
-        if (Mode == TouchDragMode.CameraDrag && _pressWasWorld)
+        if (_pressWasWorld)
         {
             input?.SetPointer(MouseButton.Left, true);
-            _gesture = SingleGesture.DeferredPress;
+            _gesture = SingleGesture.WorldHold;
             return;
         }
 
@@ -398,12 +421,12 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// Whether a single-finger press in <see cref="TouchDragMode.CameraDrag"/> is one the interface will not take: the world, with no
-    /// loading cover, modal screen or title up, and a point the interface's own hit tests leave it
-    /// (<see cref="PlayerInterface.OverHud"/> and <see cref="PlayerInterface.OverPopupOverlay"/>). This is the mode's gate: a press it
-    /// calls interface is forwarded as it always was, so the interface — including its drags on sliders and scrollbars — works in either
-    /// mode; a press it wrongly calls interface still works (it becomes the usual press), and a press it wrongly calls world still works
-    /// (its release synthesizes the click cycle) — only a long drag on such a widget pans instead of sliding.
+    /// Whether a single-finger press is one the interface will not take: the world, with no loading cover, modal screen or title up, and a
+    /// point the interface's own hit tests leave it (<see cref="PlayerInterface.OverHud"/> and <see cref="PlayerInterface.OverPopupOverlay"/>).
+    /// This is the gate: a press it calls interface is forwarded as it always was, so the interface — including its drags on sliders and
+    /// scrollbars — works; a press it wrongly calls interface still works (it becomes the usual press), and a press it wrongly calls world
+    /// still works (its drag reaches the game past the slop, its tap synthesizes the click cycle whole) — only a long drag on such a widget
+    /// box-selects instead of sliding.
     /// </summary>
     bool PressLandsOnWorld(Vector2 at)
     {
@@ -426,20 +449,26 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// The primary finger moved. A forwarded press drags as it always did (the interface's hover, the held button's story). A deferred
-    /// press hovers but holds nothing, until the finger travels <see cref="PanStartPx"/> and its press becomes a camera drag. The camera
-    /// drag's own finger, and the finger left over from a finished multi-finger gesture, move nothing.
+    /// The primary finger moved. A forwarded press and a box select drag as they always did (the interface's hover, the held button's
+    /// story). A waiting world press hovers, and its stroke's furthest travel is what decides it: once that clears <see cref="TapSlopPx"/>
+    /// the press becomes the game's box select, and stays one however far the finger comes back. The finger left over from a finished
+    /// multi-finger gesture moves nothing.
     /// </summary>
     void MoveFinger(Vector2 at, InputState? input)
     {
         switch (_gesture)
         {
             case SingleGesture.ForwardedPress:
-            case SingleGesture.DeferredPress:
+            case SingleGesture.MarqueeDrag:
                 Drag(at, input);
-                if (_gesture == SingleGesture.DeferredPress && _recognizer.PrimaryDragDistance >= PanStartPx) BeginCameraPan(input);
                 break;
-            case SingleGesture.Panning:
+
+            case SingleGesture.WorldHold:
+                Drag(at, input);
+                _maxDragPx = MathF.Max(_maxDragPx, _recognizer.PrimaryDragDistance);
+                if (_maxDragPx >= TapSlopPx) BeginMarquee(at, input);
+                break;
+
             case SingleGesture.Multi:
             case SingleGesture.IgnoreUntilUp:
                 break;
@@ -465,17 +494,31 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// The primary finger left. A deferred press whose finger never travelled <see cref="PanStartPx"/> is a tap: the click cycle it deferred
-    /// runs whole now, press and release in this frame (vanilla's click path has no hold-time limit either — a still long press released is
-    /// a click, so the tap needs no timing of its own), except over open ground with the squad selected, where it is a Move order
-    /// (<see cref="WorldTapMoves"/>). A forwarded press releases as it always did; the camera drag's finger and the
+    /// The waiting press's finger travelled past the tap slop: its intent is a drag, so the game takes the press now, at the point the
+    /// finger went down (<see cref="_pressAt"/>), and its box spans the whole stroke rather than the part past the slop; the pointer goes
+    /// back to the finger so the box follows it. The physical button was already held, so nothing else changes hands.
+    /// </summary>
+    void BeginMarquee(Vector2 at, InputState? input)
+    {
+        input?.SetMousePosition(_pressAt.X, _pressAt.Y);
+        Press(_pressAt, input);
+        input?.SetMousePosition(at.X, at.Y);
+        Drag(at, input);
+        _gesture = SingleGesture.MarqueeDrag;
+    }
+
+    /// <summary>
+    /// The primary finger left. A waiting world press is a tap by the time it gets here (one that travelled further left it at
+    /// <see cref="BeginMarquee"/>): its click cycle runs whole now, press and release in this frame (vanilla's click path has no hold-time
+    /// limit either — a still long press released is a click, so the tap needs no timing of its own), except held still for
+    /// <see cref="LongPressMs"/>, which is the right button, or over open ground with the squad selected, which is a Move order
+    /// (<see cref="WorldTapMoves"/>). A box select's release and a forwarded press's end the game's press as they always did; the
     /// multi-finger gesture's leftovers just end the state (their feeds stop at <see cref="EndFrame"/>).
     /// </summary>
     void EndPointer(int pointerId, Vector2 at, InputState? input)
     {
-        bool tap = _gesture == SingleGesture.DeferredPress && _recognizer.PrimaryDragDistance < PanStartPx;
-        bool longPress = _gesture is SingleGesture.DeferredPress or SingleGesture.ForwardedPress
-            && _recognizer.PrimaryDragDistance < LongPressSlopPx && Environment.TickCount64 - _downMs >= LongPressMs;
+        bool stillHold = _gesture == SingleGesture.WorldHold && _maxDragPx < LongPressSlopPx
+            && Environment.TickCount64 - _downMs >= LongPressMs;
         int remaining = _recognizer.PointerUp(pointerId);
         if (remaining > 0)
         {
@@ -485,19 +528,25 @@ public sealed class TouchInputAdapter
 
         switch (_gesture)
         {
-            case SingleGesture.DeferredPress:
+            case SingleGesture.WorldHold:
                 input?.SetPointer(MouseButton.Left, false);
-                if (tap && longPress) RightTap(at, input);
-                else if (tap && WorldTapMoves(at)) { }
-                else if (tap)
+                if (stillHold) RightTap(at, input);
+                else if (WorldTapMoves(at)) { }
+                else
                 {
                     Press(at, input);
                     Release(at, input);
                 }
                 break;
+
+            case SingleGesture.MarqueeDrag:
+                // The finger's own release, wherever it left: a stroke that came back to its start lets go of a collapsed box, which is the
+                // drag it intended and never the click it is no longer allowed to be.
+                Release(at, input);
+                break;
+
             case SingleGesture.ForwardedPress:
                 Release(at, input);
-                if (longPress && _pressWasWorld) RightTap(at, input);
                 break;
         }
 
@@ -507,9 +556,8 @@ public sealed class TouchInputAdapter
     /// <summary>
     /// A quick right-click at the point: press and release in one frame, the desktop's quick right button — its press fires the target's
     /// quick order (trade with a trader, move on the ground) or its inventory verb (buy one of a stock cell), and the polled button is
-    /// still held while the game's release handler runs, as in <see cref="GameLoop"/>'s release ordering. On the world it follows the
-    /// long press's own left release (above), whose click may clear the selection after the order is given — the desktop's right button
-    /// never carries a left click, the phone's held finger does.
+    /// still held while the game's release handler runs, as in <see cref="GameLoop"/>'s release ordering. On the world it is the phone's own
+    /// right button: the waiting press never reached the game, so no left click comes with it and the selection the hold started on stays.
     /// </summary>
     void RightTap(Vector2 at, InputState? input)
     {
@@ -556,19 +604,20 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// The second finger joined the pressing one: the camera's gesture begins, and the single finger's press must be gone before anything
-    /// is fed. A deferred press just lets go of its physical button (nothing was latched, so the gesture clicks nothing). A forwarded press
-    /// gets its release, which is the vanilla release at the finger's point: under the game's 5 px threshold that release is a click there,
-    /// past it the box select lands on what the partial box holds — the price of a press the game already took, and the reason a
-    /// CameraDrag press keeps off the game's press until it knows what it is.
+    /// is fed. A waiting press just lets go of its physical button (nothing was latched, so the gesture clicks nothing). A press the game
+    /// already took gets its release, which is the vanilla release at the finger's point: under the game's 5 px threshold that release is a
+    /// click there, past it the box select lands on what the partial box holds — the price of a press the game already took, and the reason
+    /// a press that may become a tap keeps off the game's press until it knows what it is.
     /// </summary>
     void MultiBegin(InputState? input)
     {
         switch (_gesture)
         {
             case SingleGesture.ForwardedPress:
+            case SingleGesture.MarqueeDrag:
                 Release(_recognizer.PrimaryPosition, input);
                 break;
-            case SingleGesture.DeferredPress:
+            case SingleGesture.WorldHold:
                 input?.SetPointer(MouseButton.Left, false);
                 break;
         }
@@ -576,30 +625,20 @@ public sealed class TouchInputAdapter
         _gesture = SingleGesture.Multi;
         ResolvePanKeys();
         ResolveTwistKeys();
+        ResolvePitchKeys();
     }
 
     /// <summary>
-    /// The deferred press's finger travelled enough: its physical button lets go (nothing was latched — this is the hygiene the mode needs
-    /// so vanilla's drag select never starts) and the pan's keys take over.
-    /// </summary>
-    void BeginCameraPan(InputState? input)
-    {
-        input?.SetPointer(MouseButton.Left, false);
-        ResolvePanKeys();
-        _gesture = SingleGesture.Panning;
-    }
-
-    /// <summary>
-    /// Once the frame's reports are applied: what the fingers moved over the frame goes to the camera. The pan (one finger in
-    /// <see cref="TouchDragMode.CameraDrag"/>, or two fingers whose pair decided <see cref="TouchGesture.TwoFingerPan"/>) presses the pan
-    /// actions' own keys with the drag's direction — the state <see cref="Cameras.StrategyCamera.Frame"/> pans on, at its pan speed
-    /// (camera speed · boom / 600), leash, bounds and follow-clears included, exactly as the desktop's arrow keys get it; the direction
-    /// quantizes per axis to what the keys offer, and the world follows the finger. The pinch's spread change goes through
-    /// <see cref="InputState.AddWheel"/> at <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
+    /// Once the frame's reports are applied: what the fingers moved over the frame goes to the camera, which the fingers alone move. The
+    /// pair's mean travel presses the pan actions' own keys with the drag's direction — the state
+    /// <see cref="Cameras.StrategyCamera.Frame"/> pans on, at its pan speed (camera speed · boom / 600), leash, bounds and follow-clears
+    /// included, exactly as the desktop's arrow keys get it; the direction quantizes per axis to what the keys offer, and the world follows
+    /// the finger. The pair's spread change goes through <see cref="InputState.AddWheel"/> at
+    /// <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
     /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. The pair's
     /// twist angle goes to <see cref="SteerTwistKeys"/> every frame of a two-finger hold, whatever it decided (turning while sliding still
-    /// turns), and is spent on the rotate actions' own keys. No gesture, or a
-    /// cover or no session, releases the keys and the feeds stop.
+    /// turns), and is spent on the rotate actions' own keys. Three fingers spend their centre's vertical drag on the pitch actions' own keys
+    /// instead, and the pair's own feeds stop. No gesture, or a cover or no session, releases the keys and the feeds stop.
     /// </summary>
     void EndFrame()
     {
@@ -607,11 +646,17 @@ public sealed class TouchInputAdapter
         var pan = default(PanKeys);
         float pinch = 0f;
         float twist = 0f;
+        float pitch = 0f;
 
-        if (input is not null && !_host.Transitions.Covered)
+        if (input is not null && !_host.Transitions.Covered && _gesture == SingleGesture.Multi)
         {
-            if (_gesture == SingleGesture.Panning) pan = Direction(_recognizer.TakePrimaryDelta());
-            else if (_gesture == SingleGesture.Multi)
+            if (_recognizer.MultiGesture == TouchGesture.CameraPitch)
+            {
+                // Three fingers own the frame: only the tilt feed runs, and it keeps owning it until every finger leaves — the pair a
+                // triple leaves behind drives nothing, as the finger a finished pair leaves behind drives nothing.
+                pitch = _recognizer.TakePitchDelta();
+            }
+            else
             {
                 // Twist is orthogonal to the pair's decided gesture (a map app's two-finger manipulation): the line angle spends the rotate
                 // keys during every two-finger gesture, so turning while sliding or zooming still turns the camera.
@@ -627,6 +672,7 @@ public sealed class TouchInputAdapter
         if (pinch != 0f) input!.AddWheel(pinch / PinchPixelsPerNotch);
         SteerPanKeys(input, pan);
         SteerTwistKeys(input, twist);
+        SteerPitchKeys(input, pitch);
     }
 
     /// <summary>
@@ -658,16 +704,17 @@ public sealed class TouchInputAdapter
     /// fractional notches' shape), the key presses while the carry holds a full hold and the hold is then spent, so a slow twist pulses the
     /// key and a fast one holds it every frame — the engine integrates its own turn from there, smoothing included. The carry clamps to one
     /// hold, so a hard twist runs the key at the desktop's rotate speed but banks no spin for after the fingers stopped, and a stopped or
-    /// undecided gesture leaves at most one frame's press. Clockwise on the screen grabs the world with the fingers and turns it clockwise,
-    /// the camera orbiting left; a twist that is nothing, or no session, releases both keys.
+    /// undecided gesture leaves at most one frame's press. The direction is the camera's own, not the fingers': the pair's line angle grows
+    /// clockwise on the screen, and that twist now turns the camera right (its own rotate-right key), so the world swings the other way under
+    /// the fingers — the way a map app's two-finger turn reads. A twist that is nothing, or no session, releases both keys.
     /// </summary>
     void SteerTwistKeys(InputState? input, float twistDeg)
     {
         if (input is null) return;
 
         _twistCarryDeg = Math.Clamp(_twistCarryDeg + twistDeg, -TwistDegreesPerHold, TwistDegreesPerHold);
-        bool left = _twistCarryDeg >= TwistDegreesPerHold;
-        bool right = _twistCarryDeg <= -TwistDegreesPerHold;
+        bool right = _twistCarryDeg >= TwistDegreesPerHold;
+        bool left = _twistCarryDeg <= -TwistDegreesPerHold;
         if (left || right) _twistCarryDeg = 0f;
 
         if (_rotateLeft is { } turnLeft) input.SetKey(turnLeft, left);
@@ -675,8 +722,28 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// Reads the keys the four pan actions are bound to now, at a pan's start, so a player's own bindings are what gets pressed; an action
-    /// bound only to mouse or chords keeps a null key and pans nothing (a mouse-bound pan has no key to fake).
+    /// Spends the frame's three-finger vertical drag on the tilt keys, one <see cref="PitchPixelsPerHold"/> at a time (the twist carry's
+    /// shape: bank, spend whole holds, clamp to one hold so a stopped drag leaves at most one frame's press and banks no tilt for after it).
+    /// Dragging down the screen presses the pitch-down key: the desktop's mouse tilt drags the same way — with the game's invert Y on, the
+    /// default, both <c>,</c> and mouse down make the view steeper, the camera rising (docs/formats/camera.md "Tilt") — so the fingers drag
+    /// the pitch as they drag the desktop's mouse, and up flattens it again. A drag that is nothing, or no session, releases both keys.
+    /// </summary>
+    void SteerPitchKeys(InputState? input, float dragPx)
+    {
+        if (input is null) return;
+
+        _pitchCarryPx = Math.Clamp(_pitchCarryPx + dragPx, -PitchPixelsPerHold, PitchPixelsPerHold);
+        bool steeper = _pitchCarryPx >= PitchPixelsPerHold;
+        bool flatter = _pitchCarryPx <= -PitchPixelsPerHold;
+        if (steeper || flatter) _pitchCarryPx = 0f;
+
+        if (_pitchUp is { } tiltUp) input.SetKey(tiltUp, flatter);
+        if (_pitchDown is { } tiltDown) input.SetKey(tiltDown, steeper);
+    }
+
+    /// <summary>
+    /// Reads the keys the four pan actions are bound to now, at a two-finger gesture's start, so a player's own bindings are what gets
+    /// pressed; an action bound only to mouse or chords keeps a null key and pans nothing (a mouse-bound pan has no key to fake).
     /// </summary>
     void ResolvePanKeys()
     {
@@ -697,6 +764,19 @@ public sealed class TouchInputAdapter
         _rotateLeft = PanKey(session.Bindings, InputAction.RotateLeft);
         _rotateRight = PanKey(session.Bindings, InputAction.RotateRight);
         _twistCarryDeg = 0f;
+    }
+
+    /// <summary>
+    /// Reads the keys the two pitch actions are bound to now (by default <c>,</c> and <c>.</c>), at a multi-finger gesture's start, so a
+    /// three-finger tilt drag presses the player's own bindings and the carry starts fresh; an action bound only to mouse or chords keeps a
+    /// null key and tilts nothing.
+    /// </summary>
+    void ResolvePitchKeys()
+    {
+        if (_host.Session is not { } session) return;
+        _pitchUp = PanKey(session.Bindings, InputAction.PitchUp);
+        _pitchDown = PanKey(session.Bindings, InputAction.PitchDown);
+        _pitchCarryPx = 0f;
     }
 
     /// <summary>
@@ -726,6 +806,20 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
+    /// Surface pixels in one density-independent pixel: the screen's dpi over 160 (the dp's definition, in the view's own pixels) times the
+    /// surface-over-view scale <see cref="SurfacePixels"/> uses. No density or no size reported means 1: a harness with no view, or the first
+    /// frames of a boot, before the host read its view's resources.
+    /// </summary>
+    static float PxPerDp()
+    {
+        int densityDpi = Volatile.Read(ref s_densityDpi);
+        nint viewWidth = Volatile.Read(ref s_viewWidth);
+        nint surfaceWidth = Volatile.Read(ref s_surfaceWidth);
+        if (densityDpi <= 0 || viewWidth <= 0 || surfaceWidth <= 0) return 1f;
+        return densityDpi / 160f * ((float)surfaceWidth / viewWidth);
+    }
+
+    /// <summary>
     /// What a single finger's press has become on the engine thread, until every finger leaves.
     /// </summary>
     enum SingleGesture
@@ -736,19 +830,22 @@ public sealed class TouchInputAdapter
         Idle,
 
         /// <summary>
-        /// The press went to the game as a left-button press at its down, as the mouse's does: interface or selection-drag mode.
+        /// The press went to the game as a left-button press at its down, as the mouse's does: a press the interface takes, whose widget
+        /// needs the drag as it happens.
         /// </summary>
         ForwardedPress,
 
         /// <summary>
-        /// A camera-drag press on the world: pointer warped, physical button held, click deferred to a tap's release, pan on travel.
+        /// A world press waiting to be read: the pointer warped and its physical button held, the game told nothing until the finger's
+        /// travel decides between a tap and a drag.
         /// </summary>
-        DeferredPress,
+        WorldHold,
 
         /// <summary>
-        /// A camera-drag press that travelled: the camera pans on this finger's movement; the press was let go.
+        /// The waiting press's finger cleared the tap slop: the game holds the left button from the press's point and draws its box select
+        /// there. A drag for good.
         /// </summary>
-        Panning,
+        MarqueeDrag,
 
         /// <summary>
         /// Two fingers are down: their decided gesture feeds the camera; no single-finger story is on foot.

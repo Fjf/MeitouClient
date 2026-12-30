@@ -371,10 +371,12 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The title, game menu and HUD editor keep Feedback accessible even if hidden during play.
+    /// The title, game menu and HUD editor keep Feedback accessible even if hidden during play. The phone has no in-play button at all: the
+    /// corner it would take is the phone HUD's own, and the menu drawer's tile opens this same form (docs/android-port.md "Mobile HUD").
     /// </summary>
     bool ShowFeedback()
     {
+        if (player.MobileUi && !player.TitleOpen && !player.FaithfulScreens.IsOpen("menu")) return false;
         if (!UsesHudLayout) return player.FeedbackButtonInPlay || player.TitleOpen || player.FaithfulScreens.IsOpen("menu");
 
         var hud = player.HudComposer!;
@@ -407,7 +409,8 @@ sealed class FeedbackPanel(PlayerInterface player)
             if (tabsLeft > w + 16 * scale) right = tabsLeft;
         }
 
-        // On the phone the time element wears the top-right corner (docs/android-port.md "Mobile HUD"): the button waits just under it.
+        // On the phone the speed plate wears the top-right corner (docs/android-port.md "Mobile HUD"): the button its title and menu still show
+        // waits just under it.
         float y = player.MobileUi ? Ui.Mobile.MobileHud.TopRightBottom + 8 * scale : 8 * scale;
         return new(right - w - 8 * scale, y, w, h);
     }

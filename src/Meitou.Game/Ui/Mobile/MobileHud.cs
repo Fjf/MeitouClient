@@ -7,13 +7,12 @@ namespace Meitou.Game.Ui.Mobile;
 
 /// <summary>
 /// The phone's corner cluster (docs/android-port.md "Mobile HUD"): a cog button at the top left toggles the menu drawer (the saves, build, the
-/// floors, help, the settings, the windows and the pause menu) grown down and right from it; a plate the painter fills at the top right always
-/// shows the money and clock, the pause and speed-step plates and the drag-mode switch; two buttons at the bottom left toggle the stats popup and
-/// the orders popup, which render
-/// anchored at the bottom-left and grow up from the buttons, never in the desktop's corners. Their content is what the HUD's bindings already hold
-/// this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the layout widgets of the panels they replace stay hidden while the flag
-/// runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size whatever the window does; the geometry is base pixels
-/// times the scale.
+/// floors, help, the feedback form, the settings, the windows and the pause menu) grown down and right from it; a plate the painter fills flush
+/// with the top right corner always shows the money and clock beside the pause and speed-step plates; two buttons at the bottom left toggle the
+/// stats popup and the orders popup, which render anchored at the bottom-left and grow up from the buttons, never in the desktop's corners.
+/// Their content is what the HUD's bindings already hold this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the layout widgets
+/// of the panels they replace stay hidden while the flag runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size
+/// whatever the window does; the geometry is base pixels times the scale.
 /// </summary>
 static class MobileHud
 {
@@ -168,53 +167,56 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The money right-aligned over the clock, the pause and speed steps (the lit one as the HUD lights it) and, right of the plate, the
-    /// drag-mode switch reading <see cref="MobileControls.Active"/> (unset: selection) whose toggle goes through the same seam. The element sits at
-    /// the top right corner, always shown, and is drawn wholly in the cluster's own language: the painter fills its plate and the steps' plates,
-    /// so nothing of it waits on a MyGUI skin. The plate reserves its width by the widest of the money line, the clock line and the speed row, so
-    /// no amount or date can make two texts share pixels.
+    /// The corner plate the money, the clock and the speed steps share, flush with the screen's top right: the money right-aligned over the
+    /// clock at its left (both the very strings the classic HUD binds), the pause toggle and the speed steps 0-3 as the cluster's own square
+    /// plates at its right (captions from the buttons' own speed table — "II" for the pause, <c>1x/2x/5x</c>-style for the steps, never a
+    /// layout's baked captions; the lit one as the HUD lights it, pause its first step), each firing the same <c>TimeSpeedButton</c> action
+    /// the classic buttons do. The plate reserves its width by the widest of the money line, the clock line and the speed row, so no amount or
+    /// date can make two texts share pixels. It is drawn wholly in the cluster's own language: the painter fills its plate and the steps'
+    /// plates, so nothing of it waits on a MyGUI skin.
     /// </summary>
     static void AddTimeElement(PlayerInterface player, List<UiControl> controls, UiBindings b, IReadOnlyList<string> speedCaptions,
         UiRect screen, float s)
     {
         string clock = b.Text.GetValueOrDefault("clock", ""), money = b.Text.GetValueOrDefault("MoneyAmountText", "");
+        float headerW = Math.Max(MeasureHeaderWidth(player, clock, s), MeasureHeaderWidth(player, money, s));
         float rowW = (speedCaptions.Count * (ButtonSize + ButtonGap) - ButtonGap) * s;
-        float plateW = Math.Max(MeasureHeaderWidth(player, clock, s), MeasureHeaderWidth(player, money, s)) + 2 * Pad * s;
-        plateW = Math.Max(plateW, rowW + 2 * Pad * s);
-
-        float d = Disc * s, m = Margin * s;
-        var plate = new UiRect(screen.Width - m - d - Gap * s - plateW, m, plateW, TimeHeight() * s);
+        var plate = new UiRect(screen.Width - Margin * s - (2 * Pad * s + headerW + ColumnGap * s + rowW), Margin * s,
+            2 * Pad * s + headerW + ColumnGap * s + rowW, TimeHeight() * s);
         controls.Add(ClusterPlate("mobile-time-panel", plate));
-        string ink = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBoxSkin");
 
-        float innerX = plate.X + Pad * s, innerW = plate.Width - 2 * Pad * s;
-        controls.Add(Text("mobile-time-money", new(innerX, plate.Y + Pad * s, innerW, 12 * s), money, "Right VCenter", ink, HeaderTextPixels));
-        controls.Add(Text("mobile-time-clock", new(innerX, plate.Y + (Pad + 16) * s, innerW, 12 * s), clock, "Left VCenter", ink,
+        // The header lines wear the cluster's white caption ink, as the discs' captions do: the text box skin's ink is dark and this plate's
+        // fill is dark too, and dark on dark was unreadable on the phone (S25).
+        // The two header lines stack in the middle of the row's height, so the plate is one row of buttons tall whatever they say.
+        float headerX = plate.X + Pad * s, headerY = plate.Y + (Pad + (ButtonSize - 34) / 2) * s;
+        controls.Add(Text("mobile-time-money", new(headerX, headerY, headerW, 12 * s), money, "Right VCenter", ClusterInk, HeaderTextPixels));
+        controls.Add(Text("mobile-time-clock", new(headerX, headerY + 16 * s, headerW, 12 * s), clock, "Left VCenter", ClusterInk,
             HeaderTextPixels));
 
-        float y = plate.Y + (Pad + 34) * s;
+        float rowX = plate.X + plate.Width - Pad * s - rowW;
         for (int i = 0; i < speedCaptions.Count; i++)
             controls.Add(ClusterPlateButton($"mobile-speed-{i}",
-                new(innerX + i * (ButtonSize + ButtonGap) * s, y, ButtonSize * s, ButtonSize * s),
+                new(rowX + i * (ButtonSize + ButtonGap) * s, plate.Y + Pad * s, ButtonSize * s, ButtonSize * s),
                 speedCaptions[i], b.Actions.GetValueOrDefault($"TimeSpeedButton{i + 1}", $"meitou:speed.{i}")));
-
-        bool pan = MobileControls.Active?.DragPansCamera ?? false;
-        controls.Add(Round("mobile-dragmode", ActionPrefix + "dragmode", "", new(screen.Width - m - d, m, d, d), pan, pan ? "pan" : "select"));
     }
 
     /// <summary>
-    /// The width <paramref name="text"/> takes at the time header's pixel size (the <c>FontPixels</c> path the line itself draws at), through the
-    /// frame's text measurer; a part share of the pixels per letter when no painter measures yet (off the render loop, as in tests).
+    /// The width <paramref name="text"/> takes at the pixel size the header line itself draws at — the <c>FontPixels</c> path raised to the
+    /// frame's minimum text size, exactly as <see cref="UiPainter"/>'s caption pass raises it — through the frame's text measurer; a part
+    /// share of the pixels per letter when no painter measures yet (off the render loop, as in tests).
     /// </summary>
-    static float MeasureHeaderWidth(PlayerInterface player, string text, float s) =>
-        player.MeasureUiPixelText(text, 0f, HeaderTextPixels, s) is { } measured
+    static float MeasureHeaderWidth(PlayerInterface player, string text, float s)
+    {
+        int pixels = (int)MathF.Max(HeaderTextPixels, MathF.Round(player.StandardPixels));
+        return player.MeasureUiPixelText(text, 0f, pixels, s) is { } measured
             ? MathF.Ceiling(measured.Width)
-            : text.Length * HeaderTextPixels * 0.52f;
+            : text.Length * pixels * 0.52f;
+    }
 
     /// <summary>
-    /// The menu drawer: the saves, build, the floors, help, the settings (the server's own shown only while a server connection offers it; the
-    /// settings window is where that server's world settings are edited) and the pause menu, then the windows the desktop's shortcuts open,
-    /// grown down and right from the cog button.
+    /// The menu drawer: the saves, build, the floors, help, the feedback form, the settings (the server's own shown only while a server
+    /// connection offers it; the settings window is where that server's world settings are edited) and the pause menu, then the windows the
+    /// desktop's shortcuts open, grown down and right from the cog button.
     /// </summary>
     static void AddMenuDrawer(PlayerInterface player, List<UiControl> controls, UiBindings b, float x, float y, float s)
     {
@@ -226,6 +228,7 @@ static class MobileHud
             ("", b.Actions.GetValueOrDefault("FloorArrowUp", "meitou:floor-up"), "Kenshi_FloorArrowUpSkin", true),
             ("", b.Actions.GetValueOrDefault("FloorArrowDown", "meitou:floor-down"), "Kenshi_FloorArrowDownSkin", true),
             (Loc.Tr("Help"), b.Actions.GetValueOrDefault("ShortcutHelpButton", "meitou:help"), "", true),
+            (Loc.Tr("Feedback"), ActionPrefix + "feedback", "", true),
         };
         if (player.HostMenu.Offered) tiles.Add((Loc.Tr("Server"), ActionPrefix + "options", "", player.OpenOptions is not null));
         tiles.Add((Loc.Tr("Options"), ActionPrefix + "options", "", player.OpenOptions is not null));
@@ -312,13 +315,13 @@ static class MobileHud
     static float OrdersHeight() => 2 * Pad + 3 * ButtonSize + 2 * ButtonGap;
 
     /// <summary>
-    /// The time plate's height in base pixels: padding, the clock and money header and the speed row.
+    /// The top-right plate's height in base pixels: the speed row and the padding (the money and clock lines stack beside it, in that height).
     /// </summary>
-    static float TimeHeight() => 2 * Pad + 34 + ButtonSize;
+    static float TimeHeight() => 2 * Pad + ButtonSize;
 
     /// <summary>
-    /// The bottom of the phone's top-right element in screen pixels (the time plate; the drag disc hangs within it). The banner stack starts
-    /// under it and the feedback button waits there too (<see cref="FeedbackPanel"/>, docs/android-port.md "Mobile HUD").
+    /// The bottom of the phone's top-right plate in screen pixels. The banner stack starts under it
+    /// (<see cref="FeedbackPanel"/>'s in-play button does not exist on the phone: the drawer's tile opens that form).
     /// </summary>
     internal static float TopRightBottom => (Margin + TimeHeight()) * PlayerInterface.MobileUiScale;
 
@@ -357,6 +360,15 @@ static class MobileHud
         new(name, "Widget", at, caption, "", "", true,
             new Dictionary<string, string> { ["TextAlign"] = align, ["TextColour"] = ink, ["FontPixels"] = pixels.ToString() },
             Vector4.Zero, Pickable: false);
+
+    /// <summary>
+    /// One text line in a colour the skins do not name (the cluster's own <see cref="ClusterInk"/>): the same line as above carrying the colour
+    /// as the control's <c>TextColour</c> field, which the caption pass reads when no property names one.
+    /// </summary>
+    static UiControl Text(string name, UiRect at, string caption, string align, Vector4 ink, int pixels) =>
+        new(name, "Widget", at, caption, "", "", true,
+            new Dictionary<string, string> { ["TextAlign"] = align, ["FontPixels"] = pixels.ToString() },
+            Vector4.Zero, ink, Pickable: false);
 
     /// <summary>
     /// A button in the game's own art; its caption is the tile's word (already translated) at <paramref name="pixels"/>, wrapped when it is

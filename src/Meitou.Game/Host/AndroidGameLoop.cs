@@ -178,7 +178,6 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             CreateInterfacePainter();
             host.Player.MobileUi = true;
             Ui.Mobile.MobileSlots.Attach(host.Config);
-            Ui.Mobile.MobileControls.Active = TouchInputAdapter.DragModeControls.Instance;
             ApplyMobileProfile();
             ConnectScreenActions();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
@@ -410,6 +409,11 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         host.Gpu.Post!.Target = _presenter.Backbuffer!;
         host.FrameRunner.DrawWorld(width, height);
 
+        // The feedback form's screenshot frame (FeedbackCapture): the interface arranges itself without the menus and dialogs while the flag
+        // stands, exactly as on the desktop; the picture is read back off the backbuffer below and the form opens with it.
+        bool feedbackShot = host.FeedbackCapture.FeedbackShotRequested;
+        host.Player.FeedbackPanel.ShotWithoutMenus = feedbackShot;
+
         // The painter's target is the backbuffer for the whole frame: the desktop's own path (its PrepareTargets' uiTarget) when nothing needs
         // the world under the interface in a layer of its own — no frame generation, HDR output or clean screenshots here.
         if (_overlay is { } painter)
@@ -424,7 +428,14 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         }
         else host.Loader.Screen?.ReleaseWhenGone();
 
+        byte[]? shotPicture = feedbackShot ? FramebufferCapture.ReadPicture(_context, _presenter.Backbuffer!, width, height) : null;
         _presenter.Present();
+
+        if (feedbackShot)
+        {
+            host.Player.FeedbackPanel.ShotWithoutMenus = false;
+            host.FeedbackCapture.FeedbackCaptured(shotPicture, width, height);
+        }
     }
 
     /// <summary>

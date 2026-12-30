@@ -47,9 +47,23 @@ public sealed partial class UiPainter : IDisposable
     /// <summary>
     /// The type of a control drawn as the phone cluster's round button: a disc and its rim in the control's own state colours (brighter fill and
     /// rim while selected or hovered, never a bar), its caption centred over it, and an optional <see cref="DiscIconProperty"/> glyph
-    /// (<c>"pan"</c> cross arrows, <c>"select"</c> marquee box, <c>"cog"</c> menu wheel) in its text colour.
+    /// (<c>"cog"</c> menu wheel, anything else the marquee box of the game's own selection drag) in its text colour.
     /// </summary>
     internal const string MobileDiscType = "MobileDisc", DiscIconProperty = "DiscIcon";
+
+    /// <summary>
+    /// A phone caption's line cap (the value is the cap, <c>"2"</c>): the caption word-wraps at spaces and, when it still overruns its box,
+    /// its <c>FontPixels</c> face shrinks in steps toward <see cref="MobileTextFloorPixels"/> until it fits; only then do the lines past the
+    /// cap join and ellipsize (an over-long single word ellipsizes too). With <see cref="DiscIconProperty"/> naming an embedded picture
+    /// (a value ending in <c>.png</c>, drawn by <see cref="EmbeddedIcon"/> above or left of this caption box) it is how the phone's discs
+    /// and tiles keep long translations readable instead of ellipsizing them away.
+    /// </summary>
+    internal const string MaxTextLinesProperty = "MaxTextLines";
+
+    /// <summary>
+    /// The smallest pixel size a shrinking phone caption may reach; below it the caption is no longer readable on a phone screen.
+    /// </summary>
+    const int MobileTextFloorPixels = 13;
 
     /// <summary>
     /// The type of a control drawn as the phone cluster's plate: a rounded rect and its rim in the control's own state colours (brighter fill and
@@ -676,6 +690,9 @@ public sealed partial class UiPainter : IDisposable
         PaintSkin(c, b, clip, widgetState, selected, width, height, pass);
         if (c.Type == "Button" && c.Enabled && c.Action == active && c.ActiveColour is { } accent)
             _overlay.Rect(b.X + 4, b.Y + b.Height - 4, b.X + b.Width - 4, b.Y + b.Height - 2, accent);
+        // An embedded icon switches the overlay's texture; DrawEmbeddedIcon flushes around itself (DebugOverlay.Image's ask).
+        if (EmbeddedIcon(c, b) is { } face) DrawEmbeddedIcon(face.Name, face.Icon, c.TextColour ?? DebugOverlay.TextColour, width, height, clip, pass);
+
         _overlay.Flush(width, height, clip, pass);
         PaintCaption(c, b, clip, widgetState, selected, width, height, minimumTextPixels, pass);
     }
@@ -734,7 +751,9 @@ public sealed partial class UiPainter : IDisposable
             _overlay.Triangle(p0, q1, q0, edge);
         }
 
-        if (c.Properties.GetValueOrDefault(DiscIconProperty) is { Length: > 0 } icon) PaintDiscIcon(icon, centre, radius, rim, c);
+        // The glyph may switch the overlay's texture (an embedded icon); DrawEmbeddedIcon flushes around itself (DebugOverlay.Image's ask).
+        if (c.Properties.GetValueOrDefault(DiscIconProperty) is { Length: > 0 } icon) PaintDiscIcon(icon, centre, radius, rim, c, width, height, clip, pass);
+
         _overlay.Flush(width, height, clip, pass);
     }
 
@@ -798,25 +817,16 @@ public sealed partial class UiPainter : IDisposable
         : state == "highlighted" ? c.HoverColour ?? Darken(c.Background, 1.5f) : c.Background;
 
     /// <summary>
-    /// The mode glyph inside a cluster disc, in the control's text colour: <c>"pan"</c> cross arrows, <c>"cog"</c> the menu wheel, <c>"select"</c>
-    /// the marquee box of the game's own selection drag.
+    /// The glyph inside a cluster disc, in the control's text colour: <c>"cog"</c> the menu wheel, anything else the marquee box of the game's
+    /// own selection drag.
     /// </summary>
-    void PaintDiscIcon(string icon, Vector2 centre, float radius, float rim, UiControl c)
+    void PaintDiscIcon(string icon, Vector2 centre, float radius, float rim, UiControl c, int width, int height, UiRect clip,
+        DebugOverlay.OverlayPass pass)
     {
         var ink = c.TextColour ?? DebugOverlay.TextColour;
-        if (icon == "pan")
+        if (EmbeddedIcon(c, new(centre.X - radius, centre.Y - radius, radius * 2, radius * 2)) is { } face)
         {
-            float reach = radius * 0.5f;
-            _overlay.Line(centre.X - reach, centre.Y, centre.X + reach, centre.Y, rim * 0.7f, ink);
-            _overlay.Line(centre.X, centre.Y - reach, centre.X, centre.Y + reach, rim * 0.7f, ink);
-            Span<Vector2> directions = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
-            foreach (var dir in directions)
-            {
-                Vector2 side = new(-dir.Y, dir.X);
-                Vector2 tip = centre + dir * radius * 0.62f, back = centre + dir * radius * 0.42f;
-                _overlay.Triangle(tip, back + side * radius * 0.16f, back - side * radius * 0.16f, ink);
-            }
-
+            DrawEmbeddedIcon(face.Name, face.Icon, ink, width, height, clip, pass);
             return;
         }
 
@@ -854,6 +864,111 @@ public sealed partial class UiPainter : IDisposable
             _overlay.Triangle(centre + ringOut * Unit(a - wide), centre + toothOut * Unit(a - near), centre + toothOut * Unit(a + near), ink);
             _overlay.Triangle(centre + ringOut * Unit(a - wide), centre + toothOut * Unit(a + near), centre + ringOut * Unit(a + wide), ink);
         }
+    }
+
+    /// <summary>
+    /// A phone control's embedded icon: a <see cref="DiscIconProperty"/> whose value names an embedded PNG (uploaded once here, the store's
+    /// <see cref="UiTextureStore.EnsureEmbeddedImage"/>; art and its licences in assets/mobile-icons), and the two boxes that draw makes —
+    /// the picture's, and the caption's, which gives way to it: the lower band of a <see cref="MobileDiscType"/> disc or of a squarish button,
+    /// the strip right of the picture on a wide one (a drawer tile, a picker row). Null when the control shows no embedded icon: no property,
+    /// a vector glyph's word, or art the assembly lacks — the control then paints as it did, caption alone.
+    /// </summary>
+    (string Name, UiRect Icon, UiRect Caption)? EmbeddedIcon(UiControl c, UiRect b)
+    {
+        if (c.Properties.GetValueOrDefault(DiscIconProperty) is not { } name
+            || !name.EndsWith(".png", StringComparison.Ordinal) || !Textures.EnsureEmbeddedImage(name, name)) return null;
+
+        float small = MathF.Min(b.Width, b.Height), inset = MathF.Max(2f, small * 0.07f);
+        bool captioned = c.Caption.Length > 0;
+        if (c.Type == MobileDiscType)
+        {
+            float radius = small / 2;
+            var centre = new Vector2(b.X + b.Width / 2, b.Y + b.Height / 2);
+            float side = radius * (captioned ? 1.15f : 1.5f), rise = captioned ? radius * 0.3f : 0f;
+            var disc = new UiRect(centre.X - side / 2, centre.Y - rise - side / 2, side, side);
+            return (name, disc, new(b.X + radius * 0.24f, b.Y + small * 0.6f, b.Width - radius * 0.48f, small * 0.32f));
+        }
+
+        if (b.Width >= b.Height * 1.25f)
+        {
+            float wideSide = small * (captioned ? 0.66f : 0.86f);
+            var wide = new UiRect(b.X + inset, b.Y + (b.Height - wideSide) / 2, wideSide, wideSide);
+            float left = wide.X + wideSide + inset;
+            return (name, wide, new(left, b.Y + inset, Math.Max(0, b.X + b.Width - inset - left), b.Height - 2 * inset));
+        }
+
+        float squareSide = small * (captioned ? 0.42f : 0.8f);
+        var square = new UiRect(b.X + (b.Width - squareSide) / 2, b.Y + inset + (captioned ? small * 0.04f : 0f), squareSide, squareSide);
+        return (name, square, new(b.X + inset, b.Y + small * 0.54f, b.Width - 2 * inset, small * 0.4f));
+    }
+
+    /// <summary>
+    /// An embedded icon's picture across <paramref name="box"/>, tinted (the icons are one colour on transparent, so the tint is the ink);
+    /// caller-checked that the texture is resident, <see cref="EmbeddedIcon"/> having uploaded it. Each icon is its own texture, and the
+    /// overlay takes a flush at every texture switch, so the batch is flushed before and after the picture — what was queued goes first,
+    /// and whatever follows (a glyph, a caption, the next icon's picture) starts a clean batch.
+    /// </summary>
+    void DrawEmbeddedIcon(string name, UiRect box, Vector4 tint, int width, int height, UiRect clip, DebugOverlay.OverlayPass pass)
+    {
+        var loaded = Textures.LoadTexture(name);
+        _overlay.Flush(width, height, clip, pass);
+        _overlay.Image(loaded.Sampled, new Vector4(box.X, box.Y, box.X + box.Width, box.Y + box.Height), new Vector4(0, 0, 1, 1), tint);
+        _overlay.Flush(width, height, clip, pass);
+    }
+
+    /// <summary>
+    /// A phone caption inside a <see cref="MaxTextLinesProperty"/>-capped box: its baked face shrinks by a fifteenth at a time toward
+    /// <see cref="MobileTextFloorPixels"/>, re-wrapping each step, until the lines fit the box; then the lines past the cap (if still any)
+    /// join into one and everything is ellipsized to the box — words break only at spaces, an over-long single word is what ellipsizes.
+    /// Only the <c>FontPixels</c> path shrinks (the phone's captions all bake their face); anything else is returned as laid out.
+    /// </summary>
+    (DebugOverlay Font, float Scale, TextLayout Laid) FitPhoneCaption(UiControl c, TextLayout laid, DebugOverlay font, float scale,
+        UiRect box, int maxLines)
+    {
+        if (!int.TryParse(c.Properties.GetValueOrDefault("FontPixels"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int pixels)
+            || StandardSource() is not { } face) return (font, scale, laid);
+
+        while (CaptionOverflows(laid, font, scale, box, maxLines) && pixels > MobileTextFloorPixels)
+        {
+            pixels = Math.Max(MobileTextFloorPixels, (int)MathF.Round(pixels * 0.85f));
+            font = UiFontFor("", face.Spec, face.Path, pixels * 64L, 72, false, false);
+            font.Target = _overlay.Target;
+            scale = 1;
+            laid = LayOutText(c.Caption, font, box.Width, scale, true, false, false, false, false);
+        }
+
+        return (font, scale, CapCaption(laid, font, box.Width, scale, maxLines));
+    }
+
+    /// <summary>
+    /// Whether a laid-out caption still overruns its capped box: more lines than the cap, taller than the box, or a line wider than it
+    /// (an unbreakable word the wrap could not split).
+    /// </summary>
+    static bool CaptionOverflows(TextLayout laid, DebugOverlay font, float scale, UiRect box, int maxLines) =>
+        laid.Lines.Count > maxLines || laid.Lines.Count * font.LineHeight * scale > box.Height + 1f
+        || laid.Widths.Any(w => w > box.Width + 1f);
+
+    /// <summary>
+    /// <paramref name="laid"/> capped at <paramref name="maxLines"/> lines: the first ones kept, all past them joined with a space into the
+    /// last, every line shortened to the box width (only an unbreakable word ever exceeds it); <paramref name="laid"/> itself when already capped.
+    /// </summary>
+    static TextLayout CapCaption(TextLayout laid, DebugOverlay font, float width, float scale, int maxLines)
+    {
+        IReadOnlyList<string> source = laid.Lines;
+        if (CaptionOverflows(laid, font, scale, new(0, 0, width, float.MaxValue), maxLines))
+        {
+            source = laid.Lines.Count <= maxLines
+                ? [.. laid.Lines]
+                : [.. laid.Lines.Take(maxLines - 1), string.Join(' ', laid.Lines.Skip(maxLines - 1))];
+        }
+
+        var lines = new string[source.Count];
+        for (int i = 0; i < lines.Length; i++) lines[i] = font.FitText(source[i], width, scale);
+        if (lines.SequenceEqual(laid.Lines)) return laid;
+
+        var widths = new float[lines.Length];
+        for (int i = 0; i < widths.Length; i++) widths[i] = font.MeasureText(lines[i], scale);
+        return new(laid.Text, laid.Runs, lines, widths);
     }
 
     /// <summary>
@@ -1125,6 +1240,7 @@ public sealed partial class UiPainter : IDisposable
             minimumTextPixels = own;
 
         var textArea = UiTextLayout.ContentRect(_resources, c, Scale(height));
+        if (EmbeddedIcon(c, b) is { } iconFace && c.Caption.Length > 0) textArea = iconFace.Caption;
         if (textArea.Width <= 0 || textArea.Height <= 0) return;
         var textClip = clip.Intersect(textArea);
         string fontName = c.Properties.GetValueOrDefault("FontName") ?? TemplateFont(c.Skin) ?? "Kenshi_StandardFont_Medium";
@@ -1155,8 +1271,11 @@ public sealed partial class UiPainter : IDisposable
 
         bool wrap = c.Properties.GetValueOrDefault("WordWrap") == "true";
         bool crop = original && c.Properties.GetValueOrDefault("Ellipsize") != "true";
-        var laid = LayOutText(c.Caption, font, textArea.Width, scale, wrap, crop,
+        int maxLines = int.TryParse(c.Properties.GetValueOrDefault(MaxTextLinesProperty), NumberStyles.Integer, CultureInfo.InvariantCulture,
+            out int cap) ? Math.Max(1, cap) : 0;
+        var laid = LayOutText(c.Caption, font, textArea.Width, scale, wrap || maxLines > 0, crop,
             focused, focused && c.Properties.GetValueOrDefault("Numeric") == "true", wrap && IsTypedCaption(c));
+        if (maxLines > 0 && !focused) (font, scale, laid) = FitPhoneCaption(c, laid, font, scale, textArea, maxLines);
         string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
         float y = CaptionTop(c, textArea, font, scale, laid.Lines.Count, align, original);
         var frame = new CaptionFrame(font, textArea, textClip, scale, textColour, width, height, pass);

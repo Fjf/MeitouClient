@@ -1410,7 +1410,7 @@ sealed partial class PlayerInterface
     /// </summary>
     readonly record struct UiBaseKey(WorldSnapshot Snapshot, Vector2 Mouse, int Width, int Height, UiMode Mode, GameLanguage Language,
         int Input, int Town, int? Tutorial, double Speed, bool Paused, bool Hud, bool Ctrl, bool Alt, bool ShotWithoutMenus,
-        bool MobileStats, bool MobileActions, bool MobilePanMode, bool MobileMenu, bool MobileAttackMove);
+        bool MobileStats, bool MobileActions, bool MobileMenu, bool MobileAttackMove);
 
     /// <summary>
     /// Whether the pointer lay over a <see cref="UiOverlayLayer.Popup"/> mod overlay control in the last <see cref="ArrangeUi"/> frame.
@@ -1847,7 +1847,7 @@ sealed partial class PlayerInterface
     /// </summary>
     UiBaseKey BaseKey(bool hud) => new(Session.CurrentSnapshot, Mouse, Width, Height, UiMode, Loc.Language, UiInput, TownPanel.ShownTown,
         TutorialWindow.TutorialShown, Session.Simulation.Speed, Session.Simulation.IsPaused, hud, CtrlHeld, AltHeld, FeedbackPanel.ShotWithoutMenus,
-        MobileStatsOpen, MobileActionsOpen, Ui.Mobile.MobileControls.Active?.DragPansCamera ?? false, MobileMenuOpen, MobileAttackMoveArmed);
+        MobileStatsOpen, MobileActionsOpen, MobileMenuOpen, MobileAttackMoveArmed);
 
     /// <summary>
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
@@ -2012,9 +2012,9 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A click on one of the phone cluster's own buttons (<see cref="Ui.Mobile.MobileHud"/>): its toggles, the drawer's saves and pause menu, and
-    /// the overview tabs and orders its tiles open. The tiles that reuse a HUD action (inventory, speed, orders, build, help, the floor) never
-    /// reach here; they run as the layout's buttons do.
+    /// A click on one of the phone cluster's own buttons (<see cref="Ui.Mobile.MobileHud"/>): its toggles, the drawer's saves, feedback form and
+    /// pause menu, and the overview tabs and orders its tiles open. The tiles that reuse a HUD action (inventory, speed, orders, build, help,
+    /// the floor) never reach here; they run as the layout's buttons do.
     /// </summary>
     void MobileHudPress(UiControl c)
     {
@@ -2024,9 +2024,9 @@ sealed partial class PlayerInterface
             case "stats": MobileStatsOpen = !MobileStatsOpen; break;
             case "actions": MobileActionsOpen = !MobileActionsOpen; break;
             case "drawer": MobileMenuOpen = !MobileMenuOpen; break;
-            case "dragmode": Ui.Mobile.MobileControls.Active?.ToggleDragMode(); break;
             case "quicksave": QuickSaveTile(); break;
             case "quickload": if (Frontend.CanUseLocalSaves()) Frontend.QuickLoad(() => RequestQuickLoad?.Invoke()); break;
+            case "feedback": RaiseScreenAction(new(Ui.FeedbackPanel.FeedbackScreen, Ui.FeedbackPanel.FeedbackButton, "feedback-open")); break;
             case "menu": EscapeKey(); break;
             case "map": ToggleOverviewTab(0); break;
             case "squad": ToggleOverviewTab(4); break;

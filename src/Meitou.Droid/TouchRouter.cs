@@ -33,9 +33,9 @@ public sealed partial class MainActivity
 
 /// <summary>
 /// MotionEvents → the engine's pointer reports (<see cref="TouchInputAdapter"/>, UI thread): every finger reports its own down, move and up
-/// in the window's (the content view's) pixels, and Mono.Android types end here — the engine sees finger ids, view pixels and nothing else.
-/// The adapter's engine-side recognizer decides which finger owns the pointer (the first one down) and reads the two-finger pan and pinch
-/// out of the reports; a cancel releases all fingers, so no button stays held when the system takes the gesture.
+/// in the window's (the content view's) pixels, and Mono.Android types end here — the engine sees finger ids, view pixels, the screen's
+/// density and nothing else. The adapter's engine-side recognizer decides which finger owns the pointer (the first one down) and reads the
+/// two-finger pan and pinch out of the reports; a cancel releases all fingers, so no button stays held when the system takes the gesture.
 /// </summary>
 sealed class TouchRouter(Activity owner)
 {
@@ -107,12 +107,19 @@ sealed class TouchRouter(Activity owner)
     /// <summary>
     /// The sizes a report scales by: the content view's (the SurfaceView, the window's one child) in layout pixels, and the surface's as
     /// the engine thread's surface host reports them. A size still unknown (0, before the first layout or the first surfaceChanged)
-    /// keeps the last one the adapter heard.
+    /// keeps the last one the adapter heard. The view's own density rides with them: it is what turns the adapter's dp tolerances into the
+    /// pixels its fingers travel in.
     /// </summary>
     void ReportSizes(Vector2? surfaceSize)
     {
         var view = owner.FindViewById<ViewGroup>(Android.Resource.Id.Content)?.GetChildAt(0);
-        if (view is { Width: > 0, Height: > 0 }) TouchInputAdapter.SetViewSize(view.Width, view.Height);
+        if (view is { Width: > 0, Height: > 0 })
+        {
+            TouchInputAdapter.SetViewSize(view.Width, view.Height);
+            // The dpi as the raw number the dp's definition wants (the binding names the field's enum type, whose values are the dpi figures).
+            if (view.Resources?.DisplayMetrics is { } metrics && (int)metrics.DensityDpi > 0)
+                TouchInputAdapter.SetDensityDpi((int)metrics.DensityDpi);
+        }
 
         if (surfaceSize is { } size && size.X > 0 && size.Y > 0)
             TouchInputAdapter.SetSurfaceSize((nint)MathF.Round(size.X), (nint)MathF.Round(size.Y));

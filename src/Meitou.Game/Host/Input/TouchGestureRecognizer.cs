@@ -5,8 +5,9 @@ namespace Meitou.Game.Host.Input;
 /// <summary>
 /// The multi-touch geometry of a touch screen, pure managed and on the engine's thread: it holds the fingers currently down (the first one
 /// tracked is the <see cref="PrimaryId"/> whose events move the game's pointer) and answers what the fingers did — how far the primary
-/// dragged, the mean movement of all fingers and their spread's and line angle's change over the frame just ended, and which two-finger
-/// gesture the pair's motion has decided to. It applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in
+/// dragged, the mean movement of all fingers and their spread's and line angle's change over the frame just ended, and which gesture the
+/// fingers have decided to: a pair's pan, pinch or twist, or the camera pitch that takes the frame as soon as a third finger joins. It
+/// applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in
 /// surface pixels, the same space it warps the pointer in) and steers the camera with its answers. Positions are kept since the fingers
 /// came down, so a decision and
 /// a drag distance survive a frame with no events.
@@ -60,6 +61,12 @@ sealed class TouchGestureRecognizer
     float _lastTwistDeg;
 
     /// <summary>
+    /// The fingers' centre height at the last <see cref="TakePitchDelta"/>; re-based whenever a finger joins or leaves three or more down,
+    /// since either shifts the centre without any finger travelling.
+    /// </summary>
+    float _lastPitchY;
+
+    /// <summary>
     /// The centre, spread and line angle the second finger found, the nets <see cref="Decide"/> measures against.
     /// </summary>
     Vector2 _multiStartMean;
@@ -77,7 +84,8 @@ sealed class TouchGestureRecognizer
     /// <summary>
     /// What the fingers currently down are, decided as one: <see cref="TouchGesture.None"/> while they are a single finger or a pair still
     /// inside the dead zone, <see cref="TouchGesture.TwoFingerPan"/>, <see cref="TouchGesture.PinchZoom"/> or
-    /// <see cref="TouchGesture.TwoFingerTwist"/> once decided.
+    /// <see cref="TouchGesture.TwoFingerTwist"/> once the pair has decided, and <see cref="TouchGesture.CameraPitch"/> from the third finger
+    /// joining until every finger leaves — the third wins over whatever the pair had decided.
     /// </summary>
     public TouchGesture MultiGesture { get; private set; }
 
@@ -124,6 +132,13 @@ sealed class TouchGestureRecognizer
             _multiStartSpread = _lastSpread = Spread();
             _multiStartTwistDeg = _lastTwistDeg = TwistDeg();
         }
+        else
+        {
+            // The third finger (or a fourth, fifth...) takes the gesture from the pair, whatever it had decided, and its arrival moves the
+            // centre without any finger travelling: the pitch measures from where the fingers now are.
+            MultiGesture = TouchGesture.CameraPitch;
+            _lastPitchY = Mean().Y;
+        }
     }
 
     /// <summary>
@@ -150,6 +165,7 @@ sealed class TouchGestureRecognizer
             _primaryId = -1;
             MultiGesture = TouchGesture.None;
         }
+        else if (_fingers.Count >= 3) _lastPitchY = Mean().Y;   // see PointerDown: a finger leaving shifts the centre untravelled
 
         return _fingers.Count;
     }
@@ -200,6 +216,19 @@ sealed class TouchGestureRecognizer
         float angle = TwistDeg();
         float delta = WrapDegrees(angle - _lastTwistDeg);
         _lastTwistDeg = angle;
+        return delta;
+    }
+
+    /// <summary>
+    /// The change of the fingers' centre height since the last call, positive as they drag down the screen (surface pixels, y down); zero
+    /// while fewer than three fingers are down. <see cref="TouchInputAdapter"/> banks it for the camera's tilt.
+    /// </summary>
+    public float TakePitchDelta()
+    {
+        if (_fingers.Count < 3) return 0f;
+        float y = Mean().Y;
+        float delta = y - _lastPitchY;
+        _lastPitchY = y;
         return delta;
     }
 
