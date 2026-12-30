@@ -20,6 +20,8 @@
     <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
     <!-- No linking: the scaffold must boot as-is, and the engine patches and code mods read the assemblies as they ship. -->
     <AndroidLinkMode>None</AndroidLinkMode>
+    <!-- ReadyToRun needs trimming, which the link mode above makes impossible; the SDK's default would only warn about disabling itself (XA0119). -->
+    <PublishReadyToRun>false</PublishReadyToRun>
     <!-- A Debug build otherwise makes a fast-deploy APK that carries no managed assemblies (the IDE pushes them beside it): this APK must stand on
          its own, so the assemblies go in as the store the runtime reads. -->
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
@@ -73,6 +75,20 @@
   <ItemGroup Condition="'$(Meitou16KNativeDir)' != ''">
     <AndroidNativeLibrary Include="$(Meitou16KNativeDir)\arm64-v8a\libe_sqlite3.so" Condition="Exists('$(Meitou16KNativeDir)\arm64-v8a\libe_sqlite3.so')" />
     <AndroidNativeLibrary Include="$(Meitou16KNativeDir)\x86_64\libe_sqlite3.so" Condition="Exists('$(Meitou16KNativeDir)\x86_64\libe_sqlite3.so')" />
+  </ItemGroup>
+
+  <!-- The emulator (x64) build takes the two engine natives no package carries for it — shaderc and OpenAL — rebuilt for x86_64 by the same
+       staging agent; the repo's native\ folder carries the arm64 stage only, and FreeTypeSharp's own package ships x86_64 (a staged copy of that
+       would only duplicate it: XA4301). Existence-gated like the 16 KB stage: while the folder is absent the build changes nothing for any ABI.
+       The Abi metadata places them in the APK's lib/x86_64 (the SDK infers the ABI from the folder name, and the staged folder is named x64).
+       An arm64 build never sees these items: MeitouAndroidAbis is unset there. -->
+  <PropertyGroup Condition="'$(MeitouAndroidAbis)' == 'android-x64'">
+    <MeitouAndroidX64NativeDir Condition="'$(MeitouAndroidX64NativeDir)' == '' and Exists('$(TEMP)\opencode\native-android\staged\x64')">$(TEMP)\opencode\native-android\staged\x64</MeitouAndroidX64NativeDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MeitouAndroidX64NativeDir)' != ''">
+    <AndroidNativeLibrary Include="$(MeitouAndroidX64NativeDir)\libshaderc_shared.so" Condition="Exists('$(MeitouAndroidX64NativeDir)\libshaderc_shared.so')" Abi="x86_64" />
+    <AndroidNativeLibrary Include="$(MeitouAndroidX64NativeDir)\libopenal.so" Condition="Exists('$(MeitouAndroidX64NativeDir)\libopenal.so')" Abi="x86_64" />
   </ItemGroup>
 
   <!-- The SDL2 drop is at item level: the library-imports cache hands every AAR native to the packaging list as @(AndroidNativeLibrary), so taking

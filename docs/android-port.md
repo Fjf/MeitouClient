@@ -1,11 +1,15 @@
 # Android
 
-The port is an APK host: a .NET-for-Android app hands the engine's Vulkan layer a window surface, the engine boots on it and draws the loading
-screen. That is today's end of boot: `AndroidGameLoop` draws loading frames until the surface goes; the world boot (scene, renderers, session,
-interface) is not implemented. `LoadUi` is stubbed under `MEITOU_ANDROID` (`PlayerInterface.Ui.cs`): the faithful interface is built from the
-original's `.layout` files, which the content stage does not carry, so the interface stays unbuilt there. Engine-side changes stay platform-gated
-(`MEITOU_ANDROID` / `MEITOU_NO_ADMIN` compile guards, or pure-Vulkan runtime code), so the desktop build compiles unchanged.
-**Observed** on a Samsung Galaxy S25 (Adreno 830); device facts below carry that unless marked otherwise.
+The port is an APK host: a .NET-for-Android app hands the engine's Vulkan layer a window surface and the engine boots the world on it: the scene
+read behind the loading screen, `GameBoot`, then session ticks and world frames presented until the surface goes (`AndroidGameLoop`). The title
+menu opens its screens but nothing draws the interface yet (the loop presents world frames alone). The faithful interface builds from the
+original's `.layout` files, which the Tier-C stage carries (`data/gui`). **Observed** on a Samsung Galaxy S25 (Adreno 830) and the x64 emulator
+(Vulkan 1.3 gfxstream); device facts below carry that unless marked otherwise.
+
+- The APK packs the game as its plain **desktop** assembly, so the `TargetPlatformIdentifier == 'Android'` gates in `Meitou.Game.csproj`
+  (`MEITOU_ANDROID`, `MEITOU_NO_ADMIN`, the `Administration` compiles it drops) do not fire in it: the shipped binary is the desktop engine, and
+  Android divergence lives in runtime checks (`OperatingSystem.IsAndroid()`) and in the host seam, not in `#if`. **Verified** on the emulator
+  2026-12-28: `LoadUi` ran its desktop body (its `MEITOU_ANDROID` stub never logged) and built the faithful screens from the staged `data/gui`.
 
 ## APK host
 
@@ -34,9 +38,9 @@ original's `.layout` files, which the content stage does not carry, so the inter
 
 - The `Microsoft.AspNetCore.App` `FrameworkReference` is conditioned off Android: ASP.NET has no android runtime pack, and the condition also
   reads `RuntimeIdentifier` because the app's per-ABI inner build names an android RID on this desktop-targeted project.
-- Android defines `MEITOU_NO_ADMIN` and `MEITOU_ANDROID`; the ten `Administration/*.cs` files that use ASP.NET are `Compile`-removed. Their
-  SQLite-backed records still compile (the hub's store and the economy data are built without the web server), and the dashboard's call sites
-  carry `MEITOU_NO_ADMIN` guards (`HeadlessGameLoop`, `ServerHubHost`, `TickWindow`).
+- These gates key on `TargetPlatformIdentifier == 'Android'`: they fire only when the game itself is compiled for Android, which today's
+  packaging never does (see the note under the intro). They stand for a future Android-TFM build; today's shipped behaviour must not rely on
+  them, so the `MEITOU_*`-guarded code and the `Administration` compiles they drop ride in the APK as plain desktop code and never run.
 - The app's `ProjectReference` to the game sets `UndefineProperties="RuntimeIdentifier;SelfContained"`: the per-ABI packaging build's RID and
   self-contained flag must not flow into the referenced desktop build, which stays plain framework-dependent (`SelfContained=false`).
 - The app's `DropTransitiveAspNetCore` target removes the AspNetCore `FrameworkReference` and runtime-pack entries from every list just before
@@ -48,8 +52,11 @@ original's `.layout` files, which the content stage does not carry, so the inter
 - The app sets the engine's environment in-process before boot (`MainActivity.PrepareEngine`): `KENSHI_PATH` to the staged content under the
   app's files dir, `MEITOU_DATA_DIR` to that files dir (`DataFolder`), `MEITOU_LOG_NAME` to `log.txt`. Android's base directory is the app's
   writable files dir, so the engine's usual log tee writes `log.txt` there while `Console.Out` (the logcat writer) is its other half.
-- `AndroidEngine.Run` (`Host/`) is the entry: `GameInstall.Locate` against `KENSHI_PATH` (exit 1 without `data/gamedata.base`), then the
-  loading loop in Faithful UI mode with `NoPrecompile`.
+- `AndroidEngine.Run` (`Host/`) is the entry: `GameInstall.Locate` against `KENSHI_PATH` (exit 1 without `data/gamedata.base`), then the world
+  boot in Faithful UI mode with `NoPrecompile` (`AndroidGameLoop`: the scene read and `GameBoot` behind the loading screen, then game frames).
+- Android's base directory has no content tree, so Meitou's own loose assets (the ones the desktop build copies beside the exe: `Assets/Christmas`,
+  `Assets/Kenshmas`, `locale/`) must sit under the files dir with the names the code asks for (`Assets/Christmas`, capital: the Linux filesystem is
+  case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).
 - The text painter (`DebugOverlay`) tries desktop system-font paths, then the game's Exo2; those paths do not exist on Android, so
   `data/gui/fonts/Exo2-*.ttf` in the staged content is the only hard content requirement — without a font it logs and draws nothing.
 
@@ -86,8 +93,14 @@ original's `.layout` files, which the content stage does not carry, so the inter
 
 - The device gate (Vulkan 1.3 with dynamic rendering and Synchronization2 core; `VulkanDevice` picks no device without them) passes on the
   S25's Adreno 830.
-- The `meitou-api36` emulator AVD (x86_64, gfxstream) is capped at Vulkan 1.3 — exactly at the gate — and serves as the test bed; it runs the
-  arm64 APK through Android's ARM translation.
+- The `meitou-api36` emulator AVD (x86_64, gfxstream) is capped at Vulkan 1.3 — exactly at the gate — and serves as the test bed. A native
+  x86_64 APK comes from `-p:MeitouAndroidAbis=android-x64`: it stages the x86_64 shaderc and OpenAL rebuilds (FreeType and `e_sqlite3` arrive
+  from their packages' own x86_64 assets), and the APK's `lib/x86_64` is the check that they rode. (The arm64 APK also installs there, through
+  Android's ARM translation.)
+- The emulator's gfxstream ICD (`vulkan.ranchu.so`) answers `vkSetDebugUtilsObjectNameEXT` with a version-skewed guest blob call that segfaults,
+  and it fakes the Vulkan driver strings with the host driver's identity (`'NVIDIA 610.88'` under `vulkan.ranchu.so`, measured 2026-12-28) —
+  so `VulkanDevice` detects the emulator from the Android property `ro.hardware.vulkan` (= `ranchu`) and skips all debug-utils naming there
+  (`IsRanchu`; naming is otherwise validation-only and costs nothing to skip).
 - Pre-rotation is not honoured yet: the presenter always creates its swapchain `PreTransform: Identity` (its final blit cannot rotate), so on
   a rotated Android surface (which reports e.g. `ROTATE_90`) the compositor rotates the presented images instead — the swapchain log line says
   `pre Identity`, and acquire and present report `Suboptimal` for the whole run (that permanent hint must not recreate the swapchain). Making

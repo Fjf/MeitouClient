@@ -166,6 +166,14 @@ public sealed unsafe class VulkanDevice : IDisposable
     internal bool IsRadv { get; private set; }
 
     /// <summary>
+    /// The Android emulator's gfxstream ICD (<c>vulkan.ranchu</c>) is the device's driver: its
+    /// <c>SetDebugUtilsObjectNameEXT</c> segfaults (the x64 emulator's crash of 2026-12-28), so the device skips naming objects.
+    /// The Vulkan driver strings are no clue — the emulator answers them with the host machine's identity — so the Android system
+    /// property that names the ICD decides it.
+    /// </summary>
+    internal bool IsRanchu { get; private set; }
+
+    /// <summary>
     /// Whether an FSR 4 library was there at startup on an AMD GPU, so the features its networks need are looked for.
     /// </summary>
     bool AsksFsr4Features => IsAmd && (Upscalers.FfxApi.Fsr4LibraryThere || AsksFsr4FrameGenerationFeatures);
@@ -629,9 +637,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool SyncValidationEnabled { get; private set; }
     /// <summary>
-    /// VK_EXT_debug_utils (labels and names), null when the instance does not have it.
+    /// VK_EXT_debug_utils (labels and names), null when the instance does not have it or the driver is the emulator's ICD (<see cref="IsRanchu"/>),
+    /// whose debug-utils entry points crash.
     /// </summary>
-    public ExtDebugUtils? DebugUtils => _debugUtils;
+    public ExtDebugUtils? DebugUtils => IsRanchu ? null : _debugUtils;
     /// <summary>
     /// Validation errors so far.
     /// </summary>
@@ -1482,7 +1491,30 @@ public sealed unsafe class VulkanDevice : IDisposable
         IsRadv = driver.DriverID == Silk.NET.Vulkan.DriverId.MesaRadv;
         IsNvidiaDriver = driver.DriverID == Silk.NET.Vulkan.DriverId.NvidiaProprietary;
         DriverName = $"{Name(driver.DriverName)} {Name(driver.DriverInfo)}".Trim();
+
+        // The Vulkan identity is no clue to the emulator: gfxstream answers these queries with the host machine's driver (measured on the x64
+        // emulator 2026-12-28: driver 'NVIDIA 610.88' served by vulkan.ranchu.so). The Android system property that names the ICD decides it.
+        // An Android run logs the identity here, before any naming: a driver that crashed VulkanDevice's first SetName leaves the caller's line unwritten.
+        IsRanchu = AndroidHardwareVulkan().Contains("ranchu", StringComparison.OrdinalIgnoreCase);
+        if (OperatingSystem.IsAndroid()) Console.WriteLine($"vulkan    '{DeviceName}', driver '{DriverName}', ranchu {IsRanchu}");
     }
+
+    /// <summary>
+    /// The build's Vulkan HAL name (<c>ro.hardware.vulkan</c>: <c>ranchu</c> on the Android emulator, <c>adreno</c> and the like on real devices);
+    /// empty when the property is not there. Only Android has it, and this is only read there.
+    /// </summary>
+    static string AndroidHardwareVulkan()
+    {
+        if (!OperatingSystem.IsAndroid()) return string.Empty;
+
+        var value = new byte[92]; // Android's PROP_VALUE_MAX.
+        if (__system_property_get("ro.hardware.vulkan", value) <= 0) return string.Empty;
+
+        return Encoding.ASCII.GetString(value).TrimEnd('\0');
+    }
+
+    [DllImport("libc")]
+    static extern int __system_property_get(string name, byte[] value);
 
     /// <summary>
     /// The extensions a physical device offers.
@@ -2532,11 +2564,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     #region Helpers
 
     /// <summary>
-    /// Names an object for validation messages and capture tools (no-op without validation).
+    /// Names an object for validation messages and capture tools (no-op without validation, and on the emulator's ICD, <see cref="IsRanchu"/>).
     /// </summary>
     public void SetName(ObjectType type, ulong handle, string name)
     {
-        if (_debugUtils == null || Device.Handle == 0)
+        if (_debugUtils == null || Device.Handle == 0 || IsRanchu)
         {
             return;
         }

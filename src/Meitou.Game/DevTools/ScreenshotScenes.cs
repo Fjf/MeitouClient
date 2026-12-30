@@ -191,7 +191,7 @@ sealed class ScreenshotScenes(GameHost host)
         using var display = new VulkanDisplay(null, vsync: false, dlss: true);
         host.Streamline = display.Streamline;
         host.Ngx = display.Ngx;
-        host.BootHost.Boot(display, interactive: false);
+        host.BootHost.Boot(display.Context, interactive: false);
         PrepareStill(display.Context);
         var context = display.Context;
         int w = host.WorldOptions.Width, h = host.WorldOptions.Height;

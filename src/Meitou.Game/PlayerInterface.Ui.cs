@@ -238,8 +238,9 @@ sealed partial class PlayerInterface
     public void LoadUi(UiMode mode, Func<string, string?> resolve)
     {
 #if MEITOU_ANDROID
-        // The faithful interface is built from the original's .layout files, which the Android content stage does not carry yet: the interface
-        // stays unbuilt there (its boot callers log and go on) until the layouts and resources are staged with the data.
+        // The faithful interface is built from the original's .layout files. The Tier-C content stage carries them (data/gui) and the Android
+        // host's own boot builds the screens through here (docs/android-port.md), so a future Android-TFM build has no reason to skip this;
+        // today the define never fires in the packed desktop assembly.
         Console.WriteLine("LoadUi skipped (android)");
         UiMode = mode;
         UiResolve = resolve;

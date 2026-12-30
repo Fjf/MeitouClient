@@ -601,7 +601,7 @@ sealed class GameLoop(GameHost host)
                 if (host.Loader.AwaitLoading(_sceneRead) is not { } loaded) return 1;
                 host.Scene = host.OwnedScene = loaded;
             }
-            host.BootHost.Boot(_display, interactive: true);
+            host.BootHost.Boot(_display.Context, interactive: true);
             host.Sound.AttachAudio();
             return null;
         }

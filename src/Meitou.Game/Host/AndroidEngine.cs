@@ -1,6 +1,8 @@
 using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Display;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Modding;
 
 namespace Meitou.Game.Host;
 
@@ -42,7 +44,14 @@ public static class AndroidEngine
         var world = new Rendering.Frame.WorldOptions { Width = (int)size.X, Height = (int)size.Y, SizeGiven = true };
         Console.WriteLine($"android   window {world.Width}x{world.Height}, data folder {DataFolder.Root}");
 
-        var host = new GameHost(install, null!, new AssetLocator(install), world, game, config, null);
+        // The world's files as the desktop's RunGame gives them to the host: the data phase for the game database, and the scene the loop
+        // reads itself behind its loading screen (GameLoop.LoadWorld, AndroidGameLoop.BootWorld).
+        var dataPhase = new ModDataPhase(install, includeServerOnly: true, pluginsDirectory: game.EffectivePluginsDir());
+        var host = new GameHost(install, null!, new AssetLocator(install), world, game, config, null)
+        {
+            DataPhase = dataPhase,
+            LoadScene = () => WorldFrame.Load(install, world, null, dataPhase.LoadData),
+        };
         return host.RunExternalSurface(surface);
     }
 }

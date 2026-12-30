@@ -47,16 +47,17 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     TerrainHeightmap? _terrainGround;
 
     /// <summary>
-    /// Boots the world: the simulation's data read on a worker while the renderers are made a step at a time, then the session and the player.
+    /// Boots the world on the renderers' <paramref name="context"/>: the simulation's data read on a worker while the renderers are made a step at a
+    /// time, then the session and the player. The desktop's <see cref="VulkanDisplay"/> and the Android loop's own device both come through it.
     /// </summary>
-    internal void Boot(VulkanDisplay display, bool interactive)
+    internal void Boot(GpuContext context, bool interactive)
     {
         PrepareStart();
 
         // The simulation's data (the navmesh system, the towns' homes, the population's data and systems) is read on a worker while the renderer is
         // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
         var simulation = Task.Run(() => BootSimulation(StartHeights(), interactive));
-        CreateRenderer(display, interactive);
+        CreateRenderer(context, interactive);
         if (host.GameOptions.GraphicsStudio is not null) Scenarios.GraphicsStudio.Setup(host);
 
         host.Loader.LoadingStep("people");
@@ -64,7 +65,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         host.Loader.LoadingStep("world");
         CreateSession(host.Gpu.Terrain.HeightAt, walkability, systems, constants);
-        BootPlayer(display.Context, interactive);
+        BootPlayer(context, interactive);
     }
 
     /// <summary>
@@ -177,9 +178,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// <summary>
     /// Makes the world's renderers (a step at a time between loading frames), the camera and the render options.
     /// </summary>
-    void CreateRenderer(VulkanDisplay display, bool interactive)
+    void CreateRenderer(GpuContext context, bool interactive)
     {
-        var context = display.Context;
         host.Gpu = WorldFrame.CreateGpu(context, host.Install, host.Scene, host.Assets, host.WorldOptions, interactive,
             host.Loader.LoadingStep, host.Loader.AwaitLoading);
         if (!host.WorldOptions.NoParticles)
@@ -600,7 +600,17 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     void ConfigureFrontend(bool interactive)
     {
         ConfigureFrontendData();
-        if (host.OpensOnTitle(interactive)) host.Player.Frontend.ShowTitle();
+
+        // The title menu is the interface's own screens, and those exist only once LoadUi has built them (the field is null till then): a boot
+        // whose screens were not built opens the world at the start view instead of showing the menu through a host that was never made.
+        if (!host.OpensOnTitle(interactive)) return;
+        if (host.Player.FaithfulScreens is null)
+        {
+            Console.WriteLine("title     the title menu is not built (no screen layouts): the world opens at the start view");
+            return;
+        }
+
+        host.Player.Frontend.ShowTitle();
     }
 
     /// <summary>
