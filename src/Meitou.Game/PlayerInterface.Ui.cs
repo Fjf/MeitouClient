@@ -86,12 +86,6 @@ sealed partial class PlayerInterface
     internal bool MobileStatsOpen;
 
     /// <summary>
-    /// The phone's stats popup shows the lead's skill levels instead of the medical rows (the small disc beside the stats button toggles it;
-    /// the stats button's own press returns the popup to the medical view; <see cref="Ui.Mobile.MobileHud"/>).
-    /// </summary>
-    internal bool MobileStatsSkills;
-
-    /// <summary>
     /// The phone's actions popup is open over its corner button (<see cref="Ui.Mobile.MobileHud"/>).
     /// </summary>
     internal bool MobileActionsOpen;
@@ -1650,7 +1644,10 @@ sealed partial class PlayerInterface
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
             int rangeStart = controls.Count;
-            controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
+            var shown = screen.Controls;
+            // The phone's stats sheet rides its own 0.8 mark, the MarkHudScale pattern: bound and laid out at SheetScale, painted at it too.
+            if (MobileUi && screen.Id == "stats") shown = shown.Select(c => c with { InterfaceScale = StatsWindow.SheetScale }).ToList();
+            controls.AddRange(shown.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
             if (screen.Id == "title" && MeitouMainMenu && !Frontend.ShowCredits) AddTitleMark(controls);
             if (NativeMeitouHud
@@ -2033,8 +2030,11 @@ sealed partial class PlayerInterface
         InterfaceSounds.Sound("General_Click");
         switch (c.Action[Ui.Mobile.MobileHud.ActionPrefix.Length..])
         {
-            case "stats": MobileStatsOpen = !MobileStatsOpen; MobileStatsSkills = false; break;
-            case "skills": MobileStatsSkills = !MobileStatsSkills; break;
+            case "stats": MobileStatsOpen = !MobileStatsOpen; break;
+            case "skills":
+                if (!FaithfulScreens.IsOpen("stats")) MobileStatsOpen = false;
+                ToggleWindow("stats");
+                break;
             case "actions": MobileActionsOpen = !MobileActionsOpen; break;
             case "drawer": MobileMenuOpen = !MobileMenuOpen; break;
             case "quicksave": QuickSaveTile(); break;
@@ -2131,6 +2131,8 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadPointerDown(p)) return true;
         if (FaithfulScreens.PointerDown(p, Production.QueuePointerDown))
         {
+            // The phone's finger stands in for the stats sheet's wheel: a press on a screen opens the chance to drag-scroll a column (below).
+            if (MobileUi && FaithfulScreens.IsOpen("stats")) StatsWindow.StatsTouchPress(p);
             UpdateMenuPause();
             return true;
         }

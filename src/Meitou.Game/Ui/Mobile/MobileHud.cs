@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Numerics;
-using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation.Player;
@@ -11,8 +9,8 @@ namespace Meitou.Game.Ui.Mobile;
 /// The phone's corner cluster (docs/android-port.md "Mobile HUD"): a cog button at the top left toggles the menu drawer (the saves, build, the
 /// floors, help, the feedback form, the settings, the windows and the pause menu) grown down and right from it; a plate the painter fills flush
 /// with the top right corner always shows the money and clock beside the pause and speed-step plates; two buttons at the bottom left toggle the
-/// stats popup and the orders popup, and while the stats popup is open a third disc beside its button switches it between the medical rows and
-/// the lead's skill levels, all rendering anchored at the bottom-left and growing up from the buttons, never in the desktop's corners.
+/// stats popup and the orders popup, and beside the stats button a third disc, shown while either is up, opens and closes the character's own
+/// stats window, all rendering anchored at the bottom-left and growing up from the buttons, never in the desktop's corners.
 /// Their content is what the HUD's bindings already hold this frame, painted at <see cref="PlayerInterface.MobileUiScale"/>; the layout widgets
 /// of the panels they replace stay hidden while the flag runs. Text sizes are whole pixels (the FontPixels path), so they hold their finger size
 /// whatever the window does; the geometry is base pixels times the scale.
@@ -43,19 +41,6 @@ static class MobileHud
     const float DrawerTileW = 84, DrawerTileH = 54;
     const int DrawerColumns = 3;
     const float StatsLabel = 100, StatsBar = 112, StatsValue = 46, StatsRowPitch = 15;
-
-    /// <summary>
-    /// The stats popup's skills view rows, in the desktop sheet's order: the whole attributes column, the combat column's melee lines (its
-    /// rows before the Ranged heading) and the athletics column's own panel (its rows under the Athletics heading) — ten levelable stats,
-    /// panel-complete cuts of <see cref="StatsWindow.StatPanels"/> at <see cref="StatsWindow.StatHeadings"/>' boundaries, without the sheet's
-    /// weapons, thievery, sciences and trades panels.
-    /// </summary>
-    static readonly (StatsEnumerated Stat, bool Attribute)[] SkillRows =
-    [
-        .. StatsWindow.StatPanels[0].Select(s => (s, true)),
-        .. StatsWindow.StatPanels[2][..4].Select(s => (s, false)),
-        .. StatsWindow.StatPanels[3][4..].Select(s => (s, false)),
-    ];
 
     const int DiscTextPixels = 22, ButtonTextPixels = 20, DrawerTextPixels = 18, NameTextPixels = 26, RowTextPixels = 20;
     const int ValueTextPixels = 18, HeaderTextPixels = 22;
@@ -103,7 +88,7 @@ static class MobileHud
         var screen = new UiRect(0, 0, player.Width, player.Height);
         float bottom = screen.Height - (Margin + 2 * Disc + 2 * Gap) * s;
 
-        if (player.MobileStatsOpen) AddStatsPopup(player, controls, b, medical, ordersLead, Margin * s, bottom, s);
+        if (player.MobileStatsOpen) AddStatsPopup(player, controls, b, medical, Margin * s, bottom, s);
         if (player.MobileActionsOpen)
         {
             float x = player.MobileStatsOpen ? (Margin + StatsWidth() + ColumnGap) * s : Margin * s;
@@ -116,18 +101,14 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The stats popup: the lead's name and state word over the view's rows, grown up from the stats button. The medical view shows the medical
-    /// rows the panel binds this frame; the skills view shows <see cref="SkillRows"/> at the lead's levels, the desktop sheet's own labels and
-    /// truncated whole levels. Every line draws in the cluster's white ink like the roster and time plate: the text box skin's ink is dark and
-    /// this plate's fill is dark too, and dark on dark was unreadable on the phone (S25).
+    /// The stats popup: the lead's name and state word over the medical rows the panel binds this frame, grown up from the stats button.
+    /// Every line draws in the cluster's white ink like the roster and time plate: the text box skin's ink is dark and this plate's fill is
+    /// dark too, and dark on dark was unreadable on the phone (S25).
     /// </summary>
     static void AddStatsPopup(PlayerInterface player, List<UiControl> controls, UiBindings b,
-        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, Simulation.CharacterSnapshot? lead, float x,
-        float bottom, float s)
+        IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, float x, float bottom, float s)
     {
-        bool skills = player.MobileStatsSkills;
-        int rows = skills ? SkillRows.Length : medical.Count;
-        float height = (Pad + 16 + 4 + 12 + 8 + rows * StatsRowPitch + Pad) * s;
+        float height = (Pad + 16 + 4 + 12 + 8 + medical.Count * StatsRowPitch + Pad) * s;
         var plate = new UiRect(x, bottom - height, StatsWidth() * s, height);
         controls.Add(Plate("mobile-stats-panel", plate));
 
@@ -143,12 +124,6 @@ static class MobileHud
         }
 
         float labelX = plate.X + Pad * s, barX = labelX + (StatsLabel + 6) * s, valueX = barX + (StatsBar + 6) * s;
-        if (skills)
-        {
-            AddSkillRows(controls, lead, labelX, barX, valueX, ref y, s);
-            return;
-        }
-
         foreach ((string bar, string name, _, int? _) in medical)
         {
             controls.Add(Text($"mobile-{bar}-name", new(labelX, y + 2 * s, StatsLabel * s, 11 * s), name, "Left VCenter", ClusterInk,
@@ -156,25 +131,6 @@ static class MobileHud
             AddBarLayers(controls, b, bar, new(barX, y + 2 * s, StatsBar * s, 11 * s));
             controls.Add(Text($"mobile-{bar}-value", new(valueX, y + 2 * s, StatsValue * s, 11 * s),
                 b.Text.GetValueOrDefault(bar + "Value", ""), "Right VCenter", ClusterInk, ValueTextPixels));
-            y += StatsRowPitch * s;
-        }
-    }
-
-    /// <summary>
-    /// The skills view's rows: each stat's sheet label (the attributes uppercased as the sheet draws them) and the whole level the sheet shows
-    /// — the current number truncated, never rounded, so it agrees with the next-level bar (#514). The value column is the medical rows'.
-    /// </summary>
-    static void AddSkillRows(List<UiControl> controls, Simulation.CharacterSnapshot? lead, float labelX, float barX, float valueX,
-        ref float y, float s)
-    {
-        foreach ((StatsEnumerated stat, bool attribute) in SkillRows)
-        {
-            string label = StatsWindow.StatLabel(stat);
-            controls.Add(Text($"mobile-skill-{(int)stat}-name", new(labelX, y + 2 * s, valueX - labelX - 6 * s, 11 * s),
-                attribute ? label.ToUpperInvariant() : label, "Left VCenter", ClusterInk, RowTextPixels));
-            float level = MathF.Floor(lead?.AllSkills.ElementAtOrDefault((int)stat) ?? 0f);
-            controls.Add(Text($"mobile-skill-{(int)stat}-value", new(valueX, y + 2 * s, StatsValue * s, 11 * s),
-                level.ToString("0", CultureInfo.InvariantCulture), "Right VCenter", ClusterInk, ValueTextPixels));
             y += StatsRowPitch * s;
         }
     }
@@ -302,18 +258,19 @@ static class MobileHud
 
     /// <summary>
     /// The round buttons: the menu's cog at the top left above its drawer, the stats and actions buttons stacked at the bottom-left corner, and
-    /// while the stats popup is open the skills-view disc beside the stats button (it switches the popup's rows, lit while they are the skills
-    /// ones, so it reads as part of the stats control).
+    /// beside the stats button the stats-window disc, shown while the stats popup or that window is up (it opens and closes the character's own
+    /// window, lit while it is open, so it reads as part of the stats control).
     /// </summary>
     static void AddCornerButtons(PlayerInterface player, List<UiControl> controls, UiRect screen, float s)
     {
         float d = Disc * s, m = Margin * s, gap = Gap * s;
+        bool statsWindow = player.FaithfulScreens.IsOpen("stats");
         controls.Add(Round("mobile-menu", ActionPrefix + "drawer", "", new(m, m, d, d), player.MobileMenuOpen, "cog"));
         controls.Add(Round("mobile-stats", ActionPrefix + "stats", Loc.Tr("Stats"), new(m, screen.Height - m - d, d, d), player.MobileStatsOpen,
             null));
-        if (player.MobileStatsOpen)
+        if (player.MobileStatsOpen || statsWindow)
             controls.Add(Round("mobile-skills", ActionPrefix + "skills", Loc.Tr("Skills"), new(m + d + gap, screen.Height - m - d, d, d),
-                player.MobileStatsSkills, null));
+                statsWindow, null));
         controls.Add(Round("mobile-actions", ActionPrefix + "actions", Loc.Tr("Actions"), new(m, screen.Height - m - d - gap - d, d, d),
             player.MobileActionsOpen, null));
     }

@@ -96,12 +96,20 @@ sealed class StatsWindow(PlayerInterface player)
     internal const string ModSkillPrefix = "mod:";
 
     /// <summary>
+    /// The scale the sheet's own geometry is bound and painted at: the interface scale, but 0.8 of it on the phone — the user's 2026-12-30 ask
+    /// after the sheet first opened there, and the <c>MarkHudScale</c> pattern: <see cref="BindStatsGeometry"/> binds the window and
+    /// <see cref="AddStatsContent"/> its rows at this scale, and <c>AddScreens</c> marks the window's controls with it so the painter paints their
+    /// skins and text at the same scale. Every other window and the HUD ride the setting unchanged.
+    /// </summary>
+    internal float SheetScale => player.MobileUi ? player.UiScale * 0.8f : player.UiScale;
+
+    /// <summary>
     /// The stats window's geometry: 980 x 650 at the inventory scale, the attributes and skills titles placed, the derived stats hidden.
     /// </summary>
     internal void BindStatsGeometry(MyGuiLayout layout, UiBindings bindings)
     {
-        bindings.TemplateScale = player.UiScale;
-        bindings.Positions["Root"] = new(0, 0, 980 * player.UiScale, 650 * player.UiScale);
+        bindings.TemplateScale = SheetScale;
+        bindings.Positions["Root"] = new(0, 0, 980 * SheetScale, 650 * SheetScale);
         bindings.Hidden.Add("lbDerivedStats");
 
         // The installed layout includes an unused derived-statistics column. The runtime screen
@@ -133,7 +141,7 @@ sealed class StatsWindow(PlayerInterface player)
         if (steps == 0 || !player.FaithfulScreens.IsOpen("stats")) return false;
 
         var bars = player.ScrollBars;
-        float wheelStep = 50 * player.UiScale;
+        float wheelStep = 50 * SheetScale;
         if (bars.ViewWheel(AffectsView, p, steps, wheelStep) || bars.ViewWheel(BodyView, p, steps, wheelStep)) return true;
 
         for (int column = 0; column < StatPanels.Length; column++)
@@ -145,6 +153,56 @@ sealed class StatsWindow(PlayerInterface player)
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The phone has no wheel, and the sheet's columns have no scroll bars to grab — the <c>^ v</c> marks only. A finger press inside the open
+    /// window therefore starts a touch scroll: <see cref="StatsTouchDrag"/> feeds the same <see cref="StatsWheel"/> the desktop wheel does, one
+    /// line at a time, once the finger has travelled that far since the press or since its last fed line.
+    /// </summary>
+    Vector2? _touchScroll;
+
+    /// <summary>
+    /// The lines the touch scroll has fed since the press.
+    /// </summary>
+    int _touchLines;
+
+    /// <summary>
+    /// Pixels of finger travel per scrolled line.
+    /// </summary>
+    const float TouchScrollLine = 40;
+
+    /// <summary>
+    /// A press inside the open stats window (the phone): the candidate start of a column touch scroll.
+    /// </summary>
+    internal void StatsTouchPress(Vector2 p) => (_touchScroll, _touchLines) = (p, 0);
+
+    /// <summary>
+    /// The finger is up: the column touch scroll ends.
+    /// </summary>
+    internal void StatsTouchRelease() => _touchScroll = null;
+
+    /// <summary>
+    /// A pressed move inside the open stats window (the phone): feeds <see cref="StatsWheel"/>'s own handler one line for each
+    /// <see cref="TouchScrollLine"/> the finger has travelled since the press, dragging down showing earlier lines as the wheel up does;
+    /// false while nothing took it.
+    /// </summary>
+    internal bool StatsTouchDrag(Vector2 p)
+    {
+        if (_touchScroll is not { } at) return false;
+
+        int want = (int)((p.Y - at.Y) / TouchScrollLine);
+        bool any = false;
+        while (_touchLines != want)
+        {
+            int unit = _touchLines < want ? 1 : -1;
+            if (!StatsWheel(p, unit)) break;
+
+            _touchLines += unit;
+            any = true;
+        }
+
+        return any;
     }
 
     /// <summary>
@@ -183,7 +241,7 @@ sealed class StatsWindow(PlayerInterface player)
             if (controls.FirstOrDefault(c => c.Name == name) is not { } panel) continue;
             float rowHeight = RowHeight(column, panel);
             Scroll(column, panel, rowHeight);
-            var rows = new StatColumn(controls, panel, name, player.UiScale, rowHeight, attributeInk, _firstLine[column]);
+            var rows = new StatColumn(controls, panel, name, SheetScale, rowHeight, attributeInk, _firstLine[column]);
             rows.Add(column, lead, statInk, stat => WrapsLabel(column, stat, panel));
             rows.AddArrows(_hiddenLines[column]);
         }
@@ -195,7 +253,7 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// A column's row height (<see cref="ColumnScroll.RowHeight"/>); a column of more lines than it shows scrolls (<see cref="StatsWheel"/>).
     /// </summary>
-    float RowHeight(int column, UiControl panel) => ColumnScroll.RowHeight(Lines(column, panel), panel.Bounds.Height, player.UiScale);
+    float RowHeight(int column, UiControl panel) => ColumnScroll.RowHeight(Lines(column, panel), panel.Bounds.Height, SheetScale);
 
     /// <summary>
     /// A column's lines: the game's rows and headings, then the code mods' skills and group headings.
@@ -230,7 +288,7 @@ sealed class StatsWindow(PlayerInterface player)
     {
         if (column == 0 || !player.CanMeasureUiText) return false;
 
-        float width = StatColumn.LabelWidth(panel.Bounds.Width, player.UiScale);
+        float width = StatColumn.LabelWidth(panel.Bounds.Width, SheetScale);
         return player.MeasureUiText(StatColumn.SkillFont, StatLabel(stat), 0, player.StandardPixels)!.Value.Width > width;
     }
 
@@ -467,7 +525,7 @@ sealed class StatsWindow(PlayerInterface player)
         IReadOnlyList<Simulation.StatReadout> readouts, float value, float multiplier)
     {
         string statInk = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBoxSkin");
-        float scale = player.UiScale;
+        float scale = SheetScale;
 
         // The left panel's lines stand at its DatapanelGUI's pitch: the constructor's 55 lines a screen (FUN_1408ba700 gives the right one 80).
         float row = DatapanelRows.For(left.Bounds.Height, DatapanelRows.DefaultPerScreen, 1080 * scale).Pitch;
@@ -500,7 +558,7 @@ sealed class StatsWindow(PlayerInterface player)
     UiRect DescriptionCanvas(List<UiControl> controls, string view, UiControl panel, float content)
     {
         var area = panel.Bounds;
-        float scroll = player.ScrollBars.DatapanelView(view, view, controls, ref area, content, 16 * player.UiScale, PanelClip(panel));
+        float scroll = player.ScrollBars.DatapanelView(view, view, controls, ref area, content, 16 * SheetScale, PanelClip(panel));
         return panel.Bounds with { Y = panel.Bounds.Y - scroll, Width = CanvasWidth(panel) };
     }
 

@@ -148,14 +148,15 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
     unreadable on the phone. The one-finger drag needs no mode switch (touch
     gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is.
   - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
-    and values the panel binds, in the game's own life-bar skins). While its popup is open a third round disc appears **beside the stats button, to
-    its right**, and flips the popup's content to a skills view: the desktop character sheet's own stats — its whole attributes panel (Strength,
-    Toughness, Dexterity, Perception, uppercased as the sheet draws them), the combat panel's melee lines before its Ranged heading (Attack,
-    Defence, Dodging, Martial arts) and its athletics panel (Athletics, Swimming), the sheet's `StatPanels` order, ten rows, its weapons, thievery,
-    sciences and trades panels left out for the popup's height — under the sheet's own labels (`StatsWindow.StatLabel`) at the whole level it shows
-    (the current number truncated, never rounded, #514) for the same character the orders tiles read. Tapping the disc returns the medical view; the
-    stats button closes the popup as before and it reopens medical. Every line in the popup, both views, draws in the cluster's white caption ink
-    (`ClusterInk`): the text box skin's ink the rows first took was dark on the plate's dark fill and unreadable on the phone (S25). The actions
+    and values the panel binds, in the game's own life-bar skins). Every line in the popup draws in the cluster's white caption ink (`ClusterInk`):
+    the text box skin's ink the rows first took was dark on the plate's dark fill and unreadable on the phone (S25). While the popup or its own
+    window is up a third round disc appears **beside the stats button, to its right**, and opens and closes the character's stats window through the
+    desktop's own stats-button path (`ToggleWindow("stats")` — the faithful `Kenshi_StatsWindow` with all its panels, at the mobile interface scale,
+    the host fitting it to the screen as every window's); opening it closes the medical popup (no double state), the disc stays lit while the window
+    is open, and the window's own X closes it as on the desktop, the disc's light following. The phone paints the sheet at 0.8 of the interface scale
+    (`StatsWindow.SheetScale`, its controls carrying the `InterfaceScale` mark as the scaled HUD's do) so every skill column shows all its lines on
+    the S25 without scrolling; a finger press-drag inside the window feeds the sheet's own wheel (`StatsWindow.StatsWheel`) a line per 40 px, which
+    is what scrolls a column or a long description that still overflows. The actions
     popup holds the squad orders — medic, rescue, rest, block, hold,
     passive, ranged (aim), sneak, taunt, the run/walk/crawl cycle, select all and attack move — each firing the same `InputAction` its desktop key or
     numpad binding does (numpad orders per `InputBindings`: block KP0, hold KP1, passive KP2, aim KP3, sneak KP4, taunt KP5, cycle run KP6, medic
