@@ -1985,6 +1985,29 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// The phone's question after its press took the page: is this a content press the finger may drag the page about — the window open and
+    /// expanded, and the press holding none of what <see cref="Scroll"/> refuses or what drags by itself (a slider, a scroll-bar thumb, a
+    /// window drag, an edit caret, an open drop-down or dialog). The desktop's wheel needs no such answer (it is never a drag); the phone's
+    /// finger is both at once, so its drag waits on this.
+    /// </summary>
+    internal bool PressScrolls => Modal && !Window.Dragging && _dragging is null && _thumbGrab is null && _selectingField is null
+        && EditingNumber is null && TextEdit.Editing is null && Rebinding is null && !ResetPending && PendingAction is null
+        && ActiveChoice is null && !PresetNaming.Open;
+
+    /// <summary>
+    /// One line of the phone's drag: pages the panel as the wheel's step does (its answer), and forgets the widget the press went down on —
+    /// dragging a finger off it is the touch shape of the desktop's dragging a pressed button off before releasing, which
+    /// <see cref="ClickPressedHit"/> already refuses to act.
+    /// </summary>
+    internal bool DragScroll(float steps)
+    {
+        if (!Scroll(steps)) return false;
+
+        _pressedHit = null;
+        return true;
+    }
+
+    /// <summary>
     /// A key with no typed value: a binding being set takes it, Esc closes the dialog, the drop-down or the menu, a drop-down takes its keys, then
     /// Page Up / Down scroll and the focus keys move and act; true while the menu shows.
     /// </summary>

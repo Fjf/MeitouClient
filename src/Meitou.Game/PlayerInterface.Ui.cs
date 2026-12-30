@@ -2162,8 +2162,6 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadPointerDown(p)) return true;
         if (FaithfulScreens.PointerDown(p, Production.QueuePointerDown))
         {
-            // The phone's finger stands in for the stats sheet's wheel: a press on a screen opens the chance to drag-scroll a column (below).
-            if (MobileUi && FaithfulScreens.IsOpen("stats")) StatsWindow.StatsTouchPress(p);
             UpdateMenuPause();
             return true;
         }
@@ -2981,6 +2979,18 @@ sealed partial class PlayerInterface
         if (StatsWindow.StatsWheel(p, steps)) return true;
         return CharacterEditor.EditorWheel(p, steps) || FaithfulScreens.Wheel(p, steps);
     }
+
+    /// <summary>
+    /// The phone's one answer to "which window owns this point, and does it take the drag": a finger's dragged press pages the window under
+    /// the finger with <b>the same wheel</b> a desktop wheel step at that point would feed — <see cref="UiScroll"/>'s own chain, in its own
+    /// order, so every window that takes the wheel (the faithful screens' scroll views, the inventory's and orders' bars, the stats sheet's
+    /// columns, the map's view) takes the drag with no answer of its own, and a point none of them takes passes through to the camera as a
+    /// press on the world always did. Nothing whose press it holds answers with a scroll: a slider, a scroll-bar thumb, a lifted item or a
+    /// window drag keeps the drag (the desktop's pointer hand — its wheel over the widget never steals the drag the press started). The
+    /// settings window answers before this: the loops hand it the wheel first, and its press has its mouse machine to ask (<see
+    /// cref="SettingsMenu.PressScrolls"/>).
+    /// </summary>
+    internal bool UiDragWheel(Vector2 p, float steps) => !UiCapturesPointer && UiScroll(p, steps);
 
 
     #endregion

@@ -128,7 +128,8 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// The wheel over a skill column with more lines than it shows: a line a step (up shows earlier lines); over a description panel whose bar
     /// shows, 50 pixels a step, as MyGUI's ScrollView (docs/formats/mygui.md "ScrollView"); false elsewhere, and always while the column or the
-    /// panel fits.
+    /// panel fits. The phone's dragged finger reaches this same handler through <see cref="PlayerInterface.UiDragWheel"/> — one line per its
+    /// drag's line — the sheet needing no touch hook of its own.
     /// </summary>
     internal bool StatsWheel(Vector2 p, float steps)
     {
@@ -147,56 +148,6 @@ sealed class StatsWindow(PlayerInterface player)
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The phone has no wheel, and the sheet's columns have no scroll bars to grab — the <c>^ v</c> marks only. A finger press inside the open
-    /// window therefore starts a touch scroll: <see cref="StatsTouchDrag"/> feeds the same <see cref="StatsWheel"/> the desktop wheel does, one
-    /// line at a time, once the finger has travelled that far since the press or since its last fed line.
-    /// </summary>
-    Vector2? _touchScroll;
-
-    /// <summary>
-    /// The lines the touch scroll has fed since the press.
-    /// </summary>
-    int _touchLines;
-
-    /// <summary>
-    /// Pixels of finger travel per scrolled line.
-    /// </summary>
-    const float TouchScrollLine = 40;
-
-    /// <summary>
-    /// A press inside the open stats window (the phone): the candidate start of a column touch scroll.
-    /// </summary>
-    internal void StatsTouchPress(Vector2 p) => (_touchScroll, _touchLines) = (p, 0);
-
-    /// <summary>
-    /// The finger is up: the column touch scroll ends.
-    /// </summary>
-    internal void StatsTouchRelease() => _touchScroll = null;
-
-    /// <summary>
-    /// A pressed move inside the open stats window (the phone): feeds <see cref="StatsWheel"/>'s own handler one line for each
-    /// <see cref="TouchScrollLine"/> the finger has travelled since the press, dragging down showing earlier lines as the wheel up does;
-    /// false while nothing took it.
-    /// </summary>
-    internal bool StatsTouchDrag(Vector2 p)
-    {
-        if (_touchScroll is not { } at) return false;
-
-        int want = (int)((p.Y - at.Y) / TouchScrollLine);
-        bool any = false;
-        while (_touchLines != want)
-        {
-            int unit = _touchLines < want ? 1 : -1;
-            if (!StatsWheel(p, unit)) break;
-
-            _touchLines += unit;
-            any = true;
-        }
-
-        return any;
     }
 
     /// <summary>

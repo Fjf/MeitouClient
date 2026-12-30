@@ -204,6 +204,12 @@ public sealed class TouchInputAdapter
     const float PinchPixelsPerNotch = 200f;
 
     /// <summary>
+    /// Surface pixels of a dragged finger's vertical travel per line fed to the window under it (<see cref="PageDrag"/>): the stats sheet's
+    /// own touch line, kept for every window the finger pages — one deliberate thumb's stroke across a phone screen is a screenful. Tunable.
+    /// </summary>
+    const float DragScrollLinePx = 40f;
+
+    /// <summary>
     /// The density-independent pixels of net centroid travel that lock a two-finger press to a pan for its rest — the rotate feed goes
     /// quiet from the lock on: <c>24 dp</c> (~63 px on the S25) is a deliberate stroke, well past a turning pair's centimetre of drift, and
     /// crossed early enough in a drag for the lock to own the rest of it. <see cref="LogTolerances"/> logs the pixels this screen's density
@@ -307,6 +313,20 @@ public sealed class TouchInputAdapter
     /// window drags — never become right clicks, and never wait to be read). Engine thread only.
     /// </summary>
     bool _pressWasWorld;
+
+    /// <summary>
+    /// Whether the primary finger's press may page a window with its drag: the settings panel answered its press a content press
+    /// (<see cref="SettingsMenu.PressScrolls"/>), or the interface took the press and holds no widget that drags
+    /// (<see cref="PlayerInterface.UiCapturesPointer"/> as the press went down). Read only in the dragged-move cases; reset at every press.
+    /// Engine thread only.
+    /// </summary>
+    bool _pressPages;
+
+    /// <summary>
+    /// Lines of a window's wheel fed since the primary press, signed against <see cref="_pressAt"/>'s height (<see cref="PageDrag"/>); reset
+    /// at every press. Engine thread only.
+    /// </summary>
+    int _scrollLines;
 
     /// <summary>
     /// The keys the four pan actions are bound to, resolved at a two-finger gesture's start (<see cref="ResolvePanKeys"/>); null when that
@@ -437,9 +457,11 @@ public sealed class TouchInputAdapter
         _downMs = Environment.TickCount64;
         _pressAt = at;
         _maxDragPx = 0f;
+        _scrollLines = 0;
         if (Settings is { } menu)
         {
             menu.MouseDown(at, MouseButton.Left);
+            _pressPages = menu.PressScrolls;
             _gesture = SingleGesture.SettingsPress;
             return;
         }
@@ -449,12 +471,16 @@ public sealed class TouchInputAdapter
         _pressWasWorld = PressLandsOnWorld(at);
         if (_pressWasWorld)
         {
+            _pressPages = false;
             input?.SetPointer(MouseButton.Left, true);
             _gesture = SingleGesture.WorldHold;
             return;
         }
 
         Press(at, input);
+        // The interface holds the press: its drag pages a window only while no widget of its own holds that press (a slider, a scroll-bar
+        // thumb, a lifted item — PlayerInterface.UiDragWheel checks the same answer every move, this only latches the gesture).
+        _pressPages = _host.Player is { UiCapturesPointer: false };
         _gesture = SingleGesture.ForwardedPress;
     }
 
@@ -488,7 +514,10 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// The primary finger moved. A forwarded press and a box select drag as they always did (the interface's hover, the held button's
-    /// story); so does a press the settings window took, which the panel's own move handles (a dragged slider, scrollbar or window). A waiting
+    /// story); so does a press the settings window took, which the panel's own move handles (a dragged slider, scrollbar or window). A
+    /// forwarded press's content press and a settings content press page the window under the finger first (<see cref="PageDrag"/>): the
+    /// window's own wheel, the desktop's handler, and once a line is fed the stroke is a window scroll for good (<see
+    /// cref="SingleGesture.WindowScroll"/>, no camera delta from then on). A waiting
     /// world press hovers, and its stroke's furthest travel is what decides it: once that clears <see cref="TapSlopPx"/> the press becomes
     /// the game's box select, and stays one however far the finger comes back. The finger left over from a finished
     /// multi-finger gesture moves nothing.
@@ -498,10 +527,24 @@ public sealed class TouchInputAdapter
         switch (_gesture)
         {
             case SingleGesture.SettingsPress:
-                Settings?.MouseMove(at);
+                if (Settings is { } panel)
+                {
+                    panel.MouseMove(at);
+                    if (_pressPages) PageDrag(at, (p, line) => panel.DragScroll(line));
+                }
                 break;
 
             case SingleGesture.ForwardedPress:
+                // Feed the window's wheel before the drag: the move that pages it must not also add the camera's delta the drag still owes.
+                if (_pressPages && PageDrag(at, WindowPageLine)) _gesture = SingleGesture.WindowScroll;
+                Drag(at, input);
+                break;
+
+            case SingleGesture.WindowScroll:
+                PageDrag(at, WindowPageLine);
+                Drag(at, input);
+                break;
+
             case SingleGesture.MarqueeDrag:
                 Drag(at, input);
                 break;
@@ -533,7 +576,34 @@ public sealed class TouchInputAdapter
 
         if (_host.Player is not { } player || _host.Transitions.Covered) return;
         player.MouseMove(at);
-        if (_held && !player.UiCapturesPointer && !player.ModalOpen) _host.Input.AddMouseDelta(at.X - _last.X, at.Y - _last.Y);
+        if (_held && _gesture != SingleGesture.WindowScroll && !player.UiCapturesPointer && !player.ModalOpen)
+            _host.Input.AddMouseDelta(at.X - _last.X, at.Y - _last.Y);
+    }
+
+    /// <summary>
+    /// A line of the finger's drag to the window under it: the same wheel answer a desktop wheel step at this point gets
+    /// (<see cref="PlayerInterface.UiDragWheel"/>), the window's own handler. True when a window took it.
+    /// </summary>
+    bool WindowPageLine(Vector2 at, float line) => _host.Player is { } player && player.UiDragWheel(at, line);
+
+    /// <summary>
+    /// The finger's dragged press over a window: feed <paramref name="feed"/> one line for each <see cref="DragScrollLinePx"/> of travel
+    /// since the press, down showing earlier lines as the wheel up does (the stats sheet's touch scroll's rule, generalized); true once a
+    /// line was fed. A point that takes none (nothing scrollable is under the finger, or it fits) fed none and its press keeps its old
+    /// meaning on this and every later move.
+    /// </summary>
+    bool PageDrag(Vector2 at, Func<Vector2, float, bool> feed)
+    {
+        int want = (int)((at.Y - _pressAt.Y) / DragScrollLinePx);
+        while (_scrollLines != want)
+        {
+            int line = _scrollLines < want ? 1 : -1;
+            if (!feed(at, line)) return _scrollLines != 0;
+
+            _scrollLines += line;
+        }
+
+        return _scrollLines != 0;
     }
 
     /// <summary>
@@ -599,6 +669,7 @@ public sealed class TouchInputAdapter
                 break;
 
             case SingleGesture.ForwardedPress:
+            case SingleGesture.WindowScroll:
                 Release(at, input);
                 break;
         }
@@ -684,6 +755,7 @@ public sealed class TouchInputAdapter
                 Settings?.MouseUp(_recognizer.PrimaryPosition, MouseButton.Left);
                 break;
             case SingleGesture.ForwardedPress:
+            case SingleGesture.WindowScroll:
             case SingleGesture.MarqueeDrag:
                 Release(_recognizer.PrimaryPosition, input);
                 break;
@@ -706,7 +778,8 @@ public sealed class TouchInputAdapter
     /// included, exactly as the desktop's arrow keys get it; the direction quantizes per axis to what the keys offer, and the world follows
     /// the finger. The pair's spread change goes through <see cref="InputState.AddWheel"/> at
     /// <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
-    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet — once it has
+    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, whose single finger drag pages it
+    /// (<see cref="SingleGesture.WindowScroll"/>) while its pinch still spends its notches on the camera (docs/android-port.md) — once it has
     /// netted the recognizer's pinch gate, a feed no latch mutes. The pair's twist angle goes to <see cref="SteerTwistKeys"/> every frame of
     /// a two-finger hold until a locked pan mutes it. A locked
     /// rotation drops the pan movement instead, so the keys held before the lock release and press no more this press; three fingers spend
@@ -930,6 +1003,13 @@ public sealed class TouchInputAdapter
         /// press never becomes a world tap, a drag or a long-press right-click — the desktop's pointer is handed to the panel first too.
         /// </summary>
         SettingsPress,
+
+        /// <summary>
+        /// The press the interface took became a window's drag: a move past the tap slop fed that window's own wheel (<see cref="PageDrag"/>),
+        /// so the window under the finger pages as the desktop's wheel pages it, and the stroke feeds the world camera no more. A drag for
+        /// good, like a box select's.
+        /// </summary>
+        WindowScroll,
 
         /// <summary>
         /// A world press waiting to be read: the pointer warped and its physical button held, the game told nothing until the finger's

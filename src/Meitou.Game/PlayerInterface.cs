@@ -2236,7 +2236,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
         if (UiVisible && _uiHost.PointerMove(p)) return;
-        if (UiVisible && StatsWindow.StatsTouchDrag(p)) return;
         if (WorldMap.MapPointerMove(p)) return;
         if (UiVisible && FaithfulScreens.PointerMove(p)) return;
         if (_dragFrom is { } from && !Dragging && Vector2.Distance(from, p) >= DragThreshold) Dragging = true;
@@ -2274,7 +2273,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return;
         }
         if (button == MouseButton.Left && LevelEditorPanel.WorldRelease(p)) return;
-        if (button == MouseButton.Left) StatsWindow.StatsTouchRelease();
         if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {
