@@ -190,15 +190,19 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   reuse existing catalog keys; **Aim**, **Quicksave**, **Quickload** and an uncontexted **Rest** are hand-written entries added to every built-in
   catalog.
 - Two fingers are the camera (`TouchGestureRecognizer` + `TouchInputAdapter`, driven by the Android loop's per-frame `Advance`), all through the
-  injection path (synthetic key/wheel state, so rebinding and mods see normal input). The pair's line-angle turn is **orthogonal**: every frame of
-  a two-finger hold spends its twist degrees on the rotate actions' own keys (Q / E) at one frame's hold per 0.72° — four fifths of the
-  key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns a quarter faster than the fingers turn (1:1 felt sluggish).
-  Turning the fingers turns the camera whatever else the fingers do. The direction is the camera's, not the fingers': a screen-clockwise twist
-  presses its **rotate-right** key, so the world swings the other way under the fingers the way a map app's two-finger turn reads. The pair separately decides
-  pan or pinch per press (the bigger net of centre travel or spread change past `MultiDeadzonePx` 15 px; an angle past `TwistStartDeg` 10°
-  decides a pure twist, which feeds neither) and the decision owns it until the last finger lifts. Pan presses the move actions' own keys per
-  axis; pinch injects a wheel notch per 200 px. **Observed** (builds and emulator only, 2026-12-29): thresholds and paces are tuning candidates
-  until the phone's first look round.
+  injection path (synthetic key/wheel state, so rebinding and mods see normal input). Both camera feeds **run from the hold's first frame**
+  (a small pre-latch motion may press both) until the press **latches** to one: net centroid travel past `PanLatchDp` 24 dp (boot-logged in
+  this screen's px, like the tap slops) locks the **pan** — the rotate feed goes quiet for the press's rest — and net line angle past
+  `TwistLatchDeg` 12° locks the **rotation** — the pan feed goes quiet and any pan key held before the lock releases. The first threshold
+  crossed owns the press until the last finger lifts; the angle wins the tie of a same-move double crossing (the bigger-net
+  `MultiDeadzonePx`/`TwistStartDeg` rule this replaced decided a lone twist the same way). Pinch answers to **no latch**: the wheel feeds a
+  notch per 200 px whenever the pair's net spread clears the recognizer's 15 px pinch gate, before either lock and during either one. Pan
+  presses the move actions' own keys per axis. Every frame of a not-yet-muted hold spends its twist degrees on the rotate actions' own keys
+  (Q / E) at one frame's hold per **0.48°** — a third of the key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns
+  nearly twice as fast as the fingers turn (1:1 felt sluggish, and the `0.72°` first cut still lagged the user's turns). The direction is the
+  camera's, not the fingers': a screen-clockwise twist presses its **rotate-right** key, so the world swings the other way under the fingers
+  the way a map app's two-finger turn reads. **Observed** (recognizer probe and builds, 2026-12-30): latch, gate and paces are probe-proved
+  and tuned from the phone's first look round; a real two-finger stroke still waits for a hand on the S25, adb injecting one pointer only.
 - A **third finger takes the frame from the pair** (`TouchGesture.CameraPitch`): while three or more are down the pair's pan, pinch and twist
   feeds all stop, and the centre's **vertical drag tilts the camera** on the pitch actions' own keys (`,` and `.` by default), one frame's key
   hold spent per 3 px banked (the same accumulator shape as the twist's; a held tilt key is 12°/s, so a 200 px drag is ~13° of tilt and a

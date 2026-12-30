@@ -25,30 +25,28 @@ enum TouchPhase
 }
 
 /// <summary>
-/// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> decides it: the answers the engine gets from touch for the
-/// mouse's other tools. TwoFingerPan, PinchZoom and TwoFingerTwist are recognized; CameraPitch takes the frame from a pair as soon as a
+/// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> latches it: the answers the engine gets from touch for the
+/// mouse's other tools. A pair's press latches to TwoFingerPan or TwoFingerTwist, whichever threshold crosses first, and until it latches
+/// both feeds run; CameraPitch takes the frame from a pair as soon as a
 /// third finger joins; LongPress is the right button a still finger answers with, recognized on the single finger's still release
 /// (<see cref="TouchInputAdapter.LongPressMs"/>).
 /// </summary>
 public enum TouchGesture
 {
     /// <summary>
-    /// Not a gesture (a single finger, or a pair still inside the recognizer's dead zone).
+    /// Not a gesture (a single finger, or a pair whose press has latched to nothing yet — every pair feed still runs).
     /// </summary>
     None,
 
     /// <summary>
-    /// Two fingers moving together: panning the camera, what the pan keys and the pointer at a window edge do.
+    /// Two fingers moving together: panning the camera, what the pan keys and the pointer at a window edge do. The press's net travel
+    /// locked it here: the rotate keys go quiet for its rest.
     /// </summary>
     TwoFingerPan,
 
     /// <summary>
-    /// Two fingers spreading or closing: the zoom the wheel's notches do.
-    /// </summary>
-    PinchZoom,
-
-    /// <summary>
-    /// Two fingers turning about their midpoint: the camera's turn, what the rotate keys (Q and E by default) do.
+    /// Two fingers turning about their midpoint: the camera's turn, what the rotate keys (Q and E by default) do. The press's net angle
+    /// locked it here: the pan keys go quiet for its rest, any key held before the lock released.
     /// </summary>
     TwoFingerTwist,
 
@@ -77,11 +75,14 @@ readonly record struct TouchPointer(TouchPhase Phase, int PointerId, float X, fl
 /// synthetic state the control channel's headless feed proved works with no device attached (<see cref="GameLoop.FeedHeadlessMouse"/>):
 /// the position and buttons go into the holder the world's ticks poll (<c>ClientSession.Input</c>, <see cref="InputState"/>) and the hover
 /// and clicks go through the interface's own entries (<see cref="PlayerInterface.MouseDown"/>, <see cref="PlayerInterface.MouseMove"/> and
-/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera, and the only way to move it: their decided gesture pans with the pan
+/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera, and the only way to move it: their feeds run from the hold's first
+/// move until the press latches to one of them — net travel locks the pan (and the rotate keys go quiet), net angle locks the rotation (and
+/// the pan keys go quiet) — panning with the pan
 /// keys' own step (the state <see cref="Cameras.StrategyCamera"/> reads for its keys and edges, fed here by injecting the keys the pan
-/// actions are bound to, so the engine's pan speed and every consumer of those keys stay untouched) and zooms through
-/// <see cref="InputState.AddWheel"/>, the wheel the camera's zoom consumes; the pair's turning line angle turns the camera on the rotate
-/// actions' own keys, injected as the pan injects its own and paced by the fingers' accumulated angle. Three fingers tilt it: their centre's
+/// actions are bound to, so the engine's pan speed and every consumer of those keys stay untouched) and zooming through
+/// <see cref="InputState.AddWheel"/>, the wheel the camera's zoom consumes, gated by no latch; the pair's turning line angle turns the
+/// camera on the rotate actions' own keys, injected as the pan injects its own and paced by the fingers' accumulated angle. Three fingers
+/// tilt it: their centre's
 /// vertical drag presses the pitch actions' own keys the same way, and it owns the frame — the pair feeds nothing while the third is down.
 /// One finger is the game's own mouse tools, and nothing else: a press the interface takes goes to it at once, so a widget keeps its live
 /// drag, and a press on the world waits for the finger to say what it means — travel past <see cref="TapSlopDp"/> is the game's box select,
@@ -203,12 +204,27 @@ public sealed class TouchInputAdapter
     const float PinchPixelsPerNotch = 200f;
 
     /// <summary>
-    /// Degrees of finger twist that spend one frame's hold of a rotate key: the key's own step (at <c>KenshiCamera.YawKeyInput</c> 9 and
-    /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, and spending the hold at <c>0.72°</c> — four fifths
-    /// of that — turns the camera a quarter faster than the fingers turn, the phone's pacing choice (a 1:1 twist was a sluggish turn).
-    /// Tunable.
+    /// The density-independent pixels of net centroid travel that lock a two-finger press to a pan for its rest — the rotate feed goes
+    /// quiet from the lock on: <c>24 dp</c> (~63 px on the S25) is a deliberate stroke, well past a turning pair's centimetre of drift, and
+    /// crossed early enough in a drag for the lock to own the rest of it. <see cref="LogTolerances"/> logs the pixels this screen's density
+    /// comes to and hands them to the recognizer. Tunable.
     /// </summary>
-    const float TwistDegreesPerHold = 0.72f;
+    const float PanLatchDp = 24f;
+
+    /// <summary>
+    /// The degrees of net angle the first two fingers' line must turn about its centre to lock a press to a rotation for its rest — the pan
+    /// feed goes quiet from the lock on, releasing any pan key its frames held: <c>12°</c> is a deliberate turn, above the few degrees a
+    /// sliding or squeezing pair wanders through, and near the <c>10°</c> twist-start threshold the latch replaces. Tunable.
+    /// </summary>
+    const float TwistLatchDeg = 12f;
+
+    /// <summary>
+    /// Degrees of finger twist that spend one frame's hold of a rotate key: the key's own step (at <c>KenshiCamera.YawKeyInput</c> 9 and
+    /// <c>KenshiCamera.DefaultRotateSpeed</c> 6, 54°/s) covers ~0.9° in a 60 fps frame, and spending the hold at <c>0.48°</c> — a third of
+    /// that — turns the camera nearly twice as fast as the fingers turn: the phone's pacing choice after a look round found <c>0.72°</c>
+    /// (a quarter over 1:1) still a lagging turn. Tunable.
+    /// </summary>
+    const float TwistDegreesPerHold = 0.48f;
 
     /// <summary>
     /// Pixels of a three-finger vertical drag that spend one frame's hold of a tilt key: a held tilt key tilts 12°/s (<c>mouse speed
@@ -220,8 +236,8 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// Pixels a frame's drag must move an axis for that axis's pan key to press: a still or drifting finger releases the keys (the camera
-    /// stops), moving presses them again. Smaller than the recognizer's dead zone on purpose — the dead zone decides what the fingers are
-    /// doing once, this only asks how hard they are moving now.
+    /// stops), moving presses them again. Smaller than the recognizer's latch thresholds and pinch gate on purpose — those ask what the
+    /// press has become, once; this only asks how hard the fingers are moving now.
     /// </summary>
     const float PanAxisDeadzonePx = 1f;
 
@@ -337,8 +353,9 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// Logs the two tolerances once, in dp and in the pixels this screen's density came to: the numbers a tap that misfired gets read
-    /// against. Waits for the host to have reported a density and both sizes, so the pixels are the screen's own.
+    /// Logs the tolerances once, in dp and in the pixels this screen's density came to: the numbers a tap that misfired gets read
+    /// against. Waits for the host to have reported a density and both sizes, so the pixels are the screen's own, and hands the pair's
+    /// latch thresholds to its recognizer at the same moment.
     /// </summary>
     static void LogTolerances()
     {
@@ -346,15 +363,17 @@ public sealed class TouchInputAdapter
 
         s_tolerancesLogged = true;
         float pxPerDp = PxPerDp();
+        s_engine?._recognizer.SetLatchThresholds(PanLatchDp * pxPerDp, TwistLatchDeg);
         Console.WriteLine($"android   touch: tap slop {TapSlopDp:0.#} dp = {TapSlopDp * pxPerDp:0} px, still-hold slop {LongPressSlopDp:0.#} dp =" +
-            $" {LongPressSlopDp * pxPerDp:0} px, {pxPerDp:0.00} surface px per dp");
+            $" {LongPressSlopDp * pxPerDp:0} px, pan latch {PanLatchDp:0.#} dp = {PanLatchDp * pxPerDp:0} px, twist latch {TwistLatchDeg:0.#}°," +
+            $" {pxPerDp:0.00} surface px per dp");
     }
 
     /// <summary>
     /// Applies one report as the pointer event the game's handlers already know — the essential subset of the window loop's
     /// <see cref="GameLoop"/> press/move/release (no settings panel, cinema, photo mode or replay bar: Android has no window loop hosting
     /// those, and the merge of the world boot into the Android loop is where they get their equivalents). The warp reaches the polled state
-    /// of the primary finger's every phase, as on the window's move; a two-finger pair decides in the recognizer and moves the camera from
+    /// of the primary finger's every phase, as on the window's move; a two-finger pair latches in the recognizer and moves the camera from
     /// <see cref="EndFrame"/>.
     /// </summary>
     void Apply(TouchPointer report)
@@ -629,15 +648,18 @@ public sealed class TouchInputAdapter
     }
 
     /// <summary>
-    /// Once the frame's reports are applied: what the fingers moved over the frame goes to the camera, which the fingers alone move. The
-    /// pair's mean travel presses the pan actions' own keys with the drag's direction — the state
+    /// Once the frame's reports are applied: what the fingers moved over the frame goes to the camera, which the fingers alone move. A pair's
+    /// feeds run from its first move and its latch mutes one for the press's rest (docs/android-port.md): the
+    /// mean travel presses the pan actions' own keys with the drag's direction — the state
     /// <see cref="Cameras.StrategyCamera.Frame"/> pans on, at its pan speed (camera speed · boom / 600), leash, bounds and follow-clears
     /// included, exactly as the desktop's arrow keys get it; the direction quantizes per axis to what the keys offer, and the world follows
     /// the finger. The pair's spread change goes through <see cref="InputState.AddWheel"/> at
     /// <see cref="PinchPixelsPerNotch"/> pixels a notch, the state the camera's zoom reads
-    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet. The pair's
-    /// twist angle goes to <see cref="SteerTwistKeys"/> every frame of a two-finger hold, whatever it decided (turning while sliding still
-    /// turns), and is spent on the rotate actions' own keys. Three fingers spend their centre's vertical drag on the pitch actions' own keys
+    /// (<see cref="Cameras.StrategyCamera.Frame"/>'s wheel term) — over an interface list too, which has no touch scroll yet — once it has
+    /// netted the recognizer's pinch gate, a feed no latch mutes. The pair's twist angle goes to <see cref="SteerTwistKeys"/> every frame of
+    /// a two-finger hold until a locked pan mutes it. A locked
+    /// rotation drops the pan movement instead, so the keys held before the lock release and press no more this press; three fingers spend
+    /// their centre's vertical drag on the pitch actions' own keys
     /// instead, and the pair's own feeds stop. No gesture, or a cover or no session, releases the keys and the feeds stop.
     /// </summary>
     void EndFrame()
@@ -658,14 +680,14 @@ public sealed class TouchInputAdapter
             }
             else
             {
-                // Twist is orthogonal to the pair's decided gesture (a map app's two-finger manipulation): the line angle spends the rotate
-                // keys during every two-finger gesture, so turning while sliding or zooming still turns the camera.
+                // Both feeds run until the press latches; the mute is this frame's movement, so SteerPanKeys releases whatever the frames
+                // before the lock held, and the pinch wheel answers to no latch — it feeds during either lock and before either.
+                pan = Direction(_recognizer.TakeMeanDelta());
                 twist = _recognizer.TakeTwistDelta();
-                switch (_recognizer.MultiGesture)
-                {
-                    case TouchGesture.TwoFingerPan: pan = Direction(_recognizer.TakeMeanDelta()); break;
-                    case TouchGesture.PinchZoom: pinch = _recognizer.TakeSpreadDelta(); break;
-                }
+                float spread = _recognizer.TakeSpreadDelta();
+                if (_recognizer.MultiGesture == TouchGesture.TwoFingerPan) twist = 0f;
+                else if (_recognizer.MultiGesture == TouchGesture.TwoFingerTwist) pan = default;
+                if (_recognizer.PinchFeedOpen) pinch = spread;
             }
         }
 
@@ -704,7 +726,7 @@ public sealed class TouchInputAdapter
     /// fractional notches' shape), the key presses while the carry holds a full hold and the hold is then spent, so a slow twist pulses the
     /// key and a fast one holds it every frame — the engine integrates its own turn from there, smoothing included. The carry clamps to one
     /// hold, so a hard twist runs the key at the desktop's rotate speed but banks no spin for after the fingers stopped, and a stopped or
-    /// undecided gesture leaves at most one frame's press. The direction is the camera's own, not the fingers': the pair's line angle grows
+    /// muted twist leaves at most one frame's press. The direction is the camera's own, not the fingers': the pair's line angle grows
     /// clockwise on the screen, and that twist now turns the camera right (its own rotate-right key), so the world swings the other way under
     /// the fingers — the way a map app's two-finger turn reads. A twist that is nothing, or no session, releases both keys.
     /// </summary>
@@ -858,7 +880,7 @@ public sealed class TouchInputAdapter
         MarqueeDrag,
 
         /// <summary>
-        /// Two fingers are down: their decided gesture feeds the camera; no single-finger story is on foot.
+        /// Two fingers are down: the pair's open or latched feeds drive the camera; no single-finger story is on foot.
         /// </summary>
         Multi,
 

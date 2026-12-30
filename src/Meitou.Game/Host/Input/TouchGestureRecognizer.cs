@@ -5,28 +5,34 @@ namespace Meitou.Game.Host.Input;
 /// <summary>
 /// The multi-touch geometry of a touch screen, pure managed and on the engine's thread: it holds the fingers currently down (the first one
 /// tracked is the <see cref="PrimaryId"/> whose events move the game's pointer) and answers what the fingers did — how far the primary
-/// dragged, the mean movement of all fingers and their spread's and line angle's change over the frame just ended, and which gesture the
-/// fingers have decided to: a pair's pan, pinch or twist, or the camera pitch that takes the frame as soon as a third finger joins. It
-/// applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in
-/// surface pixels, the same space it warps the pointer in) and steers the camera with its answers. Positions are kept since the fingers
-/// came down, so a decision and
-/// a drag distance survive a frame with no events.
+/// dragged, the mean movement of all fingers and their spread's and line angle's change over the frame just ended, and what the pair's
+/// press has latched to: <see cref="MultiGesture"/>'s locked pan or locked rotation, or the camera pitch that takes the frame as soon as a
+/// third finger joins. It applies nothing: <see cref="TouchInputAdapter"/> feeds it every finger (positions in
+/// surface pixels, the same space it warps the pointer in) and steers the camera with its answers, feeding both the pan and the twist until
+/// the press latches and one goes quiet. Positions are kept since the fingers came down, so a latch and a drag distance survive a frame
+/// with no events.
 /// </summary>
 sealed class TouchGestureRecognizer
 {
     /// <summary>
-    /// Pixels a two-finger pair's net movement (the centre's travel or the spread's change) must net before the gesture decides, engine
-    /// choice: 15 at the S25's ~420 dpi is about a millimetre of skin — past a resting finger's jitter, well under a deliberate stroke.
-    /// The bigger of the two nets decides, a tie to the pan, and the decision holds until every finger leaves.
+    /// Pixels the pair's spread must net since it began before the pinch feed (the adapter's wheel) feeds at all, engine choice: 15 at the
+    /// S25's ~420 dpi is about a millimetre of skin — past a resting finger's jitter, well under a deliberate stroke. The pinch answers to
+    /// no latch: the gate opens and closes with the net, so it feeds during either lock and before either
+    /// (docs/android-port.md "Two fingers").
     /// </summary>
-    const float MultiDeadzonePx = 15f;
+    const float PinchFeedGatePx = 15f;
 
     /// <summary>
-    /// Degrees the line between the first two fingers must turn about their centre before the gesture decides to twist, engine choice
-    /// matched to <see cref="MultiDeadzonePx"/>: at the pair's typical ~90 px spread 10° is the ~15 px arc a finger already travels for the
-    /// pan or pinch to decide — a deliberate rotation, above the wobble of a turning pair.
+    /// The net centre travel, surface pixels, that locks a pair's press to a pan for its rest (see <see cref="Latch"/>); the adapter hands
+    /// this screen's <c>24 dp</c> over with <see cref="SetLatchThresholds"/>, and the default is that dp at the S25's density.
     /// </summary>
-    const float TwistStartDeg = 10f;
+    float _panLatchPx = 63f;
+
+    /// <summary>
+    /// The net angle, degrees, the first two fingers' line must turn about their centre to lock a pair's press to a rotation for its rest
+    /// (see <see cref="Latch"/>); the adapter hands its <c>12°</c> threshold over with <see cref="SetLatchThresholds"/>.
+    /// </summary>
+    float _twistLatchDeg = 12f;
 
     /// <summary>
     /// The fingers down, in the order they came down; the first is the primary.
@@ -67,7 +73,8 @@ sealed class TouchGestureRecognizer
     float _lastPitchY;
 
     /// <summary>
-    /// The centre, spread and line angle the second finger found, the nets <see cref="Decide"/> measures against.
+    /// The centre, spread and line angle the second finger found, the nets <see cref="Latch"/> and <see cref="PinchFeedOpen"/> measure
+    /// against.
     /// </summary>
     Vector2 _multiStartMean;
 
@@ -82,12 +89,39 @@ sealed class TouchGestureRecognizer
     float _multiStartTwistDeg;
 
     /// <summary>
-    /// What the fingers currently down are, decided as one: <see cref="TouchGesture.None"/> while they are a single finger or a pair still
-    /// inside the dead zone, <see cref="TouchGesture.TwoFingerPan"/>, <see cref="TouchGesture.PinchZoom"/> or
-    /// <see cref="TouchGesture.TwoFingerTwist"/> once the pair has decided, and <see cref="TouchGesture.CameraPitch"/> from the third finger
-    /// joining until every finger leaves — the third wins over whatever the pair had decided.
+    /// What the fingers currently down are, latched as one: <see cref="TouchGesture.None"/> while they are a single finger or a pair whose
+    /// press has latched to nothing yet (every pair feed still runs), <see cref="TouchGesture.TwoFingerPan"/> once the pair's net centre
+    /// travel locked the press to a pan (its twist feed quiet for the press's rest), <see cref="TouchGesture.TwoFingerTwist"/> once its net
+    /// angle locked it to a rotation (its pan feed quiet, keys it held before the lock released), and <see cref="TouchGesture.CameraPitch"/>
+    /// from the third finger joining until every finger leaves — the third wins over whatever the pair had latched to.
     /// </summary>
     public TouchGesture MultiGesture { get; private set; }
+
+    /// <summary>
+    /// Whether the pair's spread has netted <see cref="PinchFeedGatePx"/> since the pair began: the pinch feed's gate, open during either
+    /// latch and before either. The adapter reads this every frame beside <see cref="TakeSpreadDelta"/>.
+    /// </summary>
+    public bool PinchFeedOpen => InMulti && MathF.Abs(Spread() - _multiStartSpread) >= PinchFeedGatePx;
+
+    /// <summary>
+    /// The travel the pan latch waits for, surface pixels (<see cref="_panLatchPx"/>); the number a misread press gets read against.
+    /// </summary>
+    public float PanLatchPx => _panLatchPx;
+
+    /// <summary>
+    /// The angle the rotation latch waits for, degrees (<see cref="_twistLatchDeg"/>).
+    /// </summary>
+    public float TwistLatchDeg => _twistLatchDeg;
+
+    /// <summary>
+    /// Sets the two latch thresholds from this screen's density (the adapter's boot log, <see cref="TouchInputAdapter"/>): the pan's pixels
+    /// and the rotation's degrees. Latches already set stand until the fingers leave.
+    /// </summary>
+    internal void SetLatchThresholds(float panPx, float twistDeg)
+    {
+        _panLatchPx = panPx;
+        _twistLatchDeg = twistDeg;
+    }
 
     /// <summary>
     /// The finger whose events move the game's pointer, -1 after the last finger left (<see cref="TouchInputAdapter"/>).
@@ -134,7 +168,7 @@ sealed class TouchGestureRecognizer
         }
         else
         {
-            // The third finger (or a fourth, fifth...) takes the gesture from the pair, whatever it had decided, and its arrival moves the
+            // The third finger (or a fourth, fifth...) takes the gesture from the pair, whatever it had latched to, and its arrival moves the
             // centre without any finger travelling: the pitch measures from where the fingers now are.
             MultiGesture = TouchGesture.CameraPitch;
             _lastPitchY = Mean().Y;
@@ -142,14 +176,15 @@ sealed class TouchGestureRecognizer
     }
 
     /// <summary>
-    /// A finger moved; an id this does not know (one whose down was never reported) is ignored. Past the dead zone, a pair decides its gesture.
+    /// A finger moved; an id this does not know (one whose down was never reported) is ignored. A pair whose press has latched to nothing
+    /// yet gets one latch check (<see cref="Latch"/>).
     /// </summary>
     public void PointerMove(int id, float x, float y)
     {
         int i = IndexOf(id);
         if (i < 0) return;
         _fingers[i] = _fingers[i] with { At = new Vector2(x, y) };
-        if (InMulti && MultiGesture == TouchGesture.None) Decide();
+        if (InMulti && MultiGesture == TouchGesture.None) Latch();
     }
 
     /// <summary>
@@ -233,23 +268,17 @@ sealed class TouchGestureRecognizer
     }
 
     /// <summary>
-    /// Decides the pair's gesture once its net travel or net spread change clears the pixel dead zone or its net angle change clears
-    /// <see cref="TwistStartDeg"/>; the angle decides at its own degree threshold alone, so a deliberate twist decides whatever pixel
-    /// motion came with it — turning with a drifting centre is still a twist, and a pan decided before the fingers turn 10° stays a pan
-    /// (degrees and pixels are never compared).
+    /// Latches the pair's press the first move whose net centre travel reaches <see cref="_panLatchPx"/> or whose net line angle reaches
+    /// <see cref="_twistLatchDeg"/>; whichever crosses first owns the press until the last finger leaves, and the angle wins the tie of the
+    /// one move that crosses both — a deliberate turn is a rotation whatever pixel motion came with it, as the angle's own threshold decided
+    /// alone before the latch. The locked feed's muting itself is the adapter's (<see cref="TouchInputAdapter"/>).
     /// </summary>
-    void Decide()
+    void Latch()
     {
         float travel = Vector2.Distance(Mean(), _multiStartMean);
-        float spread = MathF.Abs(Spread() - _multiStartSpread);
         float twist = MathF.Abs(WrapDegrees(TwistDeg() - _multiStartTwistDeg));
-        if (travel < MultiDeadzonePx && spread < MultiDeadzonePx && twist < TwistStartDeg) return;
-
-        if (twist >= TwistStartDeg)
-        {
-            MultiGesture = TouchGesture.TwoFingerTwist;   // the turn's degrees are already spent by the adapter's every-frame take
-        }
-        else MultiGesture = spread > travel ? TouchGesture.PinchZoom : TouchGesture.TwoFingerPan;
+        if (twist >= _twistLatchDeg) MultiGesture = TouchGesture.TwoFingerTwist;   // the turn's degrees are already spent by the adapter's every-frame take
+        else if (travel >= _panLatchPx) MultiGesture = TouchGesture.TwoFingerPan;
     }
 
     /// <summary>
@@ -268,7 +297,7 @@ sealed class TouchGestureRecognizer
     }
 
     /// <summary>
-    /// The distance between the first two fingers down (a third finger joins a decided gesture without changing it).
+    /// The distance between the first two fingers down (a third finger joins a latched press without changing the spread it measures).
     /// </summary>
     float Spread() => _fingers.Count < 2 ? 0f : Vector2.Distance(_fingers[0].At, _fingers[1].At);
 
