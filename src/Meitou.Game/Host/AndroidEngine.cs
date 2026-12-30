@@ -46,13 +46,14 @@ public static class AndroidEngine
         // A phone's graphics, part 1 of 2 (docs/android-port.md "Performance"): the start-up keys, on a fresh config before the world
         // loads (the water is made once with its sizes and the clouds fold into the shaders' variants). The tier itself follows after the
         // boot, where the settings reach the renderers (AndroidGameLoop.BootWorld); a saved config keeps the desktop's plain default boot.
-        // The frame cap and the camera turn rate ride the same fresh-config gate but persist (AndroidGameLoop presents vsync-locked and waits
-        // to the cap; the turn rate is the twist feed's camera degrees per key-second).
+        // The frame cap, the camera turn rate and the camera pan rate ride the same fresh-config gate but persist (AndroidGameLoop presents
+        // vsync-locked and waits to the cap; the two camera speeds are the twist feed's and the pan feed's camera degrees per key-second).
         if (MobileProfile.Applies(config))
         {
             MobileProfile.ApplyStartupKeys(world);
             MobileProfile.ApplyFrameLimit(config);
             MobileProfile.ApplyCameraRotateSpeed(config);
+            MobileProfile.ApplyCameraMoveSpeed(config);
         }
         Console.WriteLine($"android   window {world.Width}x{world.Height}, data folder {DataFolder.Root}");
 

@@ -9,9 +9,9 @@ namespace Meitou.Game.Host;
 /// applied through the preset tables themselves, with the start-up-only keys the tier tables cannot carry. It applies to a fresh or reset
 /// config (<see cref="Applies"/>, the one the desktop starts at High) and is session-only as to graphics: nothing here reads or writes
 /// <c>meitou.user.json</c>'s graphics, and the game's settings menu can still change and save everything it always could. The keys it persists are the
-/// frame cap and the camera turn rate (<see cref="ApplyFrameLimit"/>, <see cref="ApplyCameraRotateSpeed"/>), which are not graphics and must outlive the
-/// boot to be editable. Both entry points sit on paths only the Android host reaches (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a
-/// desktop run cannot change.
+/// frame cap and the camera's turn and pan rates (<see cref="ApplyFrameLimit"/>, <see cref="ApplyCameraRotateSpeed"/>, <see cref="ApplyCameraMoveSpeed"/>),
+/// which are not graphics and must outlive the boot to be editable. These entry points sit on paths only the Android host reaches
+/// (<see cref="AndroidEngine"/>, <see cref="AndroidGameLoop"/>), so a desktop run cannot change.
 /// </summary>
 static class MobileProfile
 {
@@ -67,6 +67,14 @@ static class MobileProfile
     static readonly float DesktopCameraRotateSpeed = new UserConfig().CameraRotateSpeed;
 
     /// <summary>
+    /// The camera pan rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultMoveSpeed">500</see> doubled, the same
+    /// story as <see cref="MobileCameraRotateSpeed"/> one axis over - the pan feed presses the move actions' keys with no analog speed of its own, so the
+    /// Camera movement speed (the settings' own key, the original's range ends at exactly this 1000) is the lever; the user's "make pan speed 2x faster"
+    /// of 2026-12-30, right after the turn rose to 18 felt right.
+    /// </summary>
+    const float MobileCameraMoveSpeed = 2 * Data.World.KenshiCamera.DefaultMoveSpeed;
+
+    /// <summary>
     /// Whether the profile applies to <paramref name="config"/>: no graphics saved at all — the fresh or reset config the desktop would
     /// start at High (<see cref="QualityTiers.SavedPresetIndex"/>). A config with saved graphics keeps the desktop's behaviour.
     /// </summary>
@@ -115,6 +123,20 @@ static class MobileProfile
         config.CameraRotateSpeed = MobileCameraRotateSpeed;
         config.Save();
         Console.WriteLine($"android   settings: camera rotation speed {MobileCameraRotateSpeed} saved for the phone");
+    }
+
+    /// <summary>
+    /// The phone's camera pan rate on a fresh config: the Camera movement speed key set to <see cref="MobileCameraMoveSpeed"/> and saved as
+    /// <see cref="ApplyFrameLimit"/> saves the cap. Unset (the key seeds from the install's own camera speed) or at the game's default reads as
+    /// nobody's choice; anything else the install or the menu set stays.
+    /// </summary>
+    internal static void ApplyCameraMoveSpeed(UserConfig config)
+    {
+        if (config.CameraMoveSpeed is { } speed && speed != Data.World.KenshiCamera.DefaultMoveSpeed) return;
+
+        config.CameraMoveSpeed = MobileCameraMoveSpeed;
+        config.Save();
+        Console.WriteLine($"android   settings: camera movement speed {MobileCameraMoveSpeed} saved for the phone");
     }
 
     /// <summary>
