@@ -67,12 +67,18 @@ static class MobileProfile
     static readonly float DesktopCameraRotateSpeed = new UserConfig().CameraRotateSpeed;
 
     /// <summary>
-    /// The camera pan rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultMoveSpeed">500</see> doubled, the same
-    /// story as <see cref="MobileCameraRotateSpeed"/> one axis over - the pan feed presses the move actions' keys with no analog speed of its own, so the
-    /// Camera movement speed (the settings' own key, the original's range ends at exactly this 1000) is the lever; the user's "make pan speed 2x faster"
-    /// of 2026-12-30, right after the turn rose to 18 felt right.
+    /// The camera pan rate a fresh phone config starts with: the game's <see cref="Data.World.KenshiCamera.DefaultMoveSpeed">500</see> raised to 700, the
+    /// same story as <see cref="MobileCameraRotateSpeed"/> one axis over - the pan feed presses the move actions' keys with no analog speed of its own, so
+    /// the Camera movement speed (the settings' own key) is the lever. The phone took it to the range's end 1000 on "make pan speed 2x faster" of
+    /// 2026-12-30 and back down a fifth of the way on the same day's "a bit too fast ... 30 % slower", the turn meanwhile found good at 18.
     /// </summary>
-    const float MobileCameraMoveSpeed = 2 * Data.World.KenshiCamera.DefaultMoveSpeed;
+    const float MobileCameraMoveSpeed = 1.4f * Data.World.KenshiCamera.DefaultMoveSpeed;
+
+    /// <summary>
+    /// The rate the phone's first pan doubling shipped with, kept so a config still holding it reads as untouched and rides down to
+    /// <see cref="MobileCameraMoveSpeed"/>; a value the settings menu or a launch flag set to anything else stays.
+    /// </summary>
+    const float EarlierMobileCameraMoveSpeed = 2 * Data.World.KenshiCamera.DefaultMoveSpeed;
 
     /// <summary>
     /// Whether the profile applies to <paramref name="config"/>: no graphics saved at all — the fresh or reset config the desktop would
@@ -127,12 +133,12 @@ static class MobileProfile
 
     /// <summary>
     /// The phone's camera pan rate on a fresh config: the Camera movement speed key set to <see cref="MobileCameraMoveSpeed"/> and saved as
-    /// <see cref="ApplyFrameLimit"/> saves the cap. Unset (the key seeds from the install's own camera speed) or at the game's default reads as
-    /// nobody's choice; anything else the install or the menu set stays.
+    /// <see cref="ApplyFrameLimit"/> saves the cap. Unset (the key seeds from the install's own camera speed) or at the game's default or at the phone's
+    /// earlier shipped default reads as nobody's choice, see <see cref="EarlierMobileCameraMoveSpeed"/>; anything else the install or the menu set stays.
     /// </summary>
     internal static void ApplyCameraMoveSpeed(UserConfig config)
     {
-        if (config.CameraMoveSpeed is { } speed && speed != Data.World.KenshiCamera.DefaultMoveSpeed) return;
+        if (config.CameraMoveSpeed is { } speed && speed != Data.World.KenshiCamera.DefaultMoveSpeed && speed != EarlierMobileCameraMoveSpeed) return;
 
         config.CameraMoveSpeed = MobileCameraMoveSpeed;
         config.Save();

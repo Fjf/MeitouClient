@@ -241,8 +241,8 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   presses the move actions' own keys per axis. Every frame of a not-yet-muted hold spends its twist degrees on the rotate actions' own keys
   (Q / E) at one frame's hold per **0.48°** — a third of the key's own step (its ~54°/s covers ~0.9° in a 60 fps frame), so the camera turns
   nearly twice as fast as the fingers turn (1:1 felt sluggish, and the `0.72°` first cut still lagged the user's turns).
-   A fresh phone config also raises the key's own step to 3x the game's (the settings' Camera rotation speed starts at **18**, `MobileProfile`; the phone-only "make rotation 2x faster" of 2026-12-30, then "another 50 %" the same day - one hold a frame is the most any feeding gives, so the camera's degrees per key-second is the lever), and the menu's slider edits it. The pan likewise starts doubled on a fresh phone config (Camera movement speed **1000**, the original
-   range's own end; the user's "make pan speed 2x faster" of 2026-12-30, `MobileProfile`). The direction is the
+   A fresh phone config also raises the key's own step to 3x the game's (the settings' Camera rotation speed starts at **18**, `MobileProfile`; the phone-only "make rotation 2x faster" of 2026-12-30, then "another 50 %" the same day - one hold a frame is the most any feeding gives, so the camera's degrees per key-second is the lever), and the menu's slider edits it. The pan likewise starts raised on a fresh phone config (Camera movement speed **700**, the game's 500 at 1.4x:
+   the user's 2x report the same day took it to 1000, then "a bit too fast... 30 % slower" brought it back, `MobileProfile`). The direction is the
   camera's, not the fingers': a screen-clockwise twist presses its **rotate-right** key, so the world swings the other way under the fingers
   the way a map app's two-finger turn reads. **Observed** (recognizer probe and builds, 2026-12-30): latch, gate and paces are probe-proved
   and tuned from the phone's first look round; a real two-finger stroke still waits for a hand on the S25, adb injecting one pointer only.
