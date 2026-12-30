@@ -401,6 +401,12 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         int width = (int)surface.Size.X, height = (int)surface.Size.Y;
         if (!_presenter.BeginFrame(width, height)) return;
 
+        // The desktop frame's UpdateView before the interface draws: the picking view, the camera's eye and the size the interface projects with.
+        // Without it the name tags' range check saw the eye at the origin and Project an identity matrix, so every tag fell outside the
+        // original's tag range (docs/android-port.md "Name tags").
+        host.CameraSync.UpdateView(width, height);
+        host.CameraSync.ViewAspect = width / (float)Math.Max(height, 1);
+
         host.Gpu.Post!.Target = _presenter.Backbuffer!;
         host.FrameRunner.DrawWorld(width, height);
 
