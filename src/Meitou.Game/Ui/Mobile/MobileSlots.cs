@@ -11,9 +11,10 @@ namespace Meitou.Game.Ui.Mobile;
 /// <summary>
 /// The phone's bindable hotkey discs (docs/android-port.md "Mobile HUD"): four sets of three slots anchored in the bottom-right corner as a
 /// triangle rather than a row — slots B and C side by side on the bottom edge (C nearest the corner), slot A nestled above between them, and the
-/// set switch's smaller disc in the corner pocket above C, right of A. A bound disc shows its action's caption (the desktop keybind list's own
-/// label, <see cref="SettingsMenu.ActionLabel"/>; icons come later) and tapping it presses that action's plain key exactly as a desktop key
-/// press does (see <see cref="Fire"/>). An empty disc shows "+" and tapping it opens the picker; a bound disc's small "+" badge reopens the
+/// set switch's smaller disc at the cluster's top-right, its right edge with the discs' and its bottom clear of C's rim. A bound disc shows
+/// its action's caption (the desktop keybind list's own label, <see cref="SettingsMenu.ActionLabel"/>; icons come later) and tapping it presses
+/// that action's plain key exactly as a desktop key press does (see <see cref="Fire"/>). An empty disc shows "+" and tapping it opens the
+/// picker; a bound disc's small "+" badge reopens the
 /// picker for that slot. The picker lists <see cref="PickerActions"/>; a row rebinds the open slot (tapping its current action again clears it)
 /// and a tap outside closes. The set switch's disc cycles the four sets. Bindings live in <see cref="UserConfig.MobileHotkeys"/>, read by
 /// <see cref="Attach"/> at the world boot; the desktop never gains a control from this class.
@@ -99,11 +100,10 @@ static class MobileSlots
         var centreB = new Vector2(centreC.X - d - gap, centreC.Y);
         var centreA = new Vector2((centreB.X + centreC.X) / 2, centreB.Y - (d + gap) * Nest);
 
-        // The set switch touches C from above and A from the right: a pair of discs' reach directly above C's centre, at the height Pythagoras
-        // leaves once the centres are half-sums apart.
-        float reach = (d + SetDisc * s) / 2 + gap;
-        float dx = centreC.X - centreA.X;
-        var centreSet = new Vector2(centreC.X, centreA.Y + MathF.Sqrt(Math.Max(0f, reach * reach - dx * dx)));
+        // The set switch rides the cluster's top-right corner: its right edge flush with the discs' and its bottom a gap clear of C's rim, so it
+        // never covers a slot (the nestled tangent sat on C's rim and its badge and read as an overlap).
+        float setD = SetDisc * s;
+        var centreSet = new Vector2(screen.Width - m - setD / 2, centreC.Y - d / 2 - gap - setD / 2);
 
         for (int i = 0; i < SlotsPerSet; i++)
         {

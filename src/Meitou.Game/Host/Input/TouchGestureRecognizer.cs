@@ -205,9 +205,9 @@ sealed class TouchGestureRecognizer
 
     /// <summary>
     /// Decides the pair's gesture once its net travel or net spread change clears the pixel dead zone or its net angle change clears
-    /// <see cref="TwistStartDeg"/>; the biggest net decides, a tie to the pan, and everything below waits. The angle competes only through
-    /// its own degree threshold, so a deliberate twist decides whatever pixel motion came with it (turning about a fixed centre travels no
-    /// centre and little spread) — degrees and pixels are never compared below that gate.
+    /// <see cref="TwistStartDeg"/>; the angle decides at its own degree threshold alone, so a deliberate twist decides whatever pixel
+    /// motion came with it — turning with a drifting centre is still a twist, and a pan decided before the fingers turn 10° stays a pan
+    /// (degrees and pixels are never compared).
     /// </summary>
     void Decide()
     {
@@ -216,7 +216,7 @@ sealed class TouchGestureRecognizer
         float twist = MathF.Abs(WrapDegrees(TwistDeg() - _multiStartTwistDeg));
         if (travel < MultiDeadzonePx && spread < MultiDeadzonePx && twist < TwistStartDeg) return;
 
-        if (twist >= TwistStartDeg && twist > travel && twist > spread)
+        if (twist >= TwistStartDeg)
         {
             MultiGesture = TouchGesture.TwoFingerTwist;
             _lastTwistDeg = TwistDeg(); // the degrees that bought the decision are not the first frame's to spend

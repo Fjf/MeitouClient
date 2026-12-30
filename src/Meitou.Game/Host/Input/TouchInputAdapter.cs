@@ -467,7 +467,8 @@ public sealed class TouchInputAdapter
     /// <summary>
     /// The primary finger left. A deferred press whose finger never travelled <see cref="PanStartPx"/> is a tap: the click cycle it deferred
     /// runs whole now, press and release in this frame (vanilla's click path has no hold-time limit either — a still long press released is
-    /// a click, so the tap needs no timing of its own). A forwarded press releases as it always did; the camera drag's finger and the
+    /// a click, so the tap needs no timing of its own), except over open ground with the squad selected, where it is a Move order
+    /// (<see cref="WorldTapMoves"/>). A forwarded press releases as it always did; the camera drag's finger and the
     /// multi-finger gesture's leftovers just end the state (their feeds stop at <see cref="EndFrame"/>).
     /// </summary>
     void EndPointer(int pointerId, Vector2 at, InputState? input)
@@ -487,6 +488,7 @@ public sealed class TouchInputAdapter
             case SingleGesture.DeferredPress:
                 input?.SetPointer(MouseButton.Left, false);
                 if (tap && longPress) RightTap(at, input);
+                else if (tap && WorldTapMoves(at)) { }
                 else if (tap)
                 {
                     Press(at, input);
@@ -518,6 +520,23 @@ public sealed class TouchInputAdapter
         input.SetPointer(MouseButton.Right, false);
         player.MouseUp(MouseButton.Right, at, shift: false);
         input.SetMouseButton(MouseButton.Right, false);
+    }
+
+    /// <summary>
+    /// A world tap with the squad selected over open ground: a plain Move order to the point under the finger, the phone's tap = walk (what a
+    /// desktop right click on the ground orders). The tap keeps its click cycle when anything but open ground is under it (a character, a building,
+    /// an item) or when nobody is selected, so inspection and selection behave as without it. Returns whether it ordered.
+    /// </summary>
+    bool WorldTapMoves(Vector2 at)
+    {
+        if (!_pressWasWorld || _host.Player is not { } player || player.SelectedIds().Count == 0) return false;
+
+        if (player.Picking.PickAt(at).Kind is not Meitou.Game.Ui.WorldPicking.Picked.None) return false;
+        if (player.Ray(at) is not { } ray || player.Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return false;
+
+        player.Move(hit, queued: false);
+        player.MoveMarker.PlaceMarker(hit);
+        return true;
     }
 
     /// <summary>
