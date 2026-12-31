@@ -99,6 +99,12 @@ public sealed partial class MyGuiScreenHost
         /// The host's fixed top-left for the window before the offset (<see cref="UiBindings.WindowPosition"/>); null: centred.
         /// </summary>
         public Vector2? FixedOrigin;
+
+        /// <summary>
+        /// The host's window scale this screen was last placed at (copied from the host in <see cref="PlaceRoots"/>): what decides whether
+        /// <see cref="OnScreen"/> keeps <see cref="InventoryPlacement.LiftMargin"/> off the viewport's edges.
+        /// </summary>
+        public float WindowScale = 1;
     }
 
     /// <summary>
@@ -694,20 +700,23 @@ public sealed partial class MyGuiScreenHost
 
     /// <summary>
     /// The Interface scale setting (1 = 100%): a window as large as its layout says is this much larger (Meitou; the original sizes it by the
-    /// screen alone).
+    /// screen alone). Away from 1 the host's own placements also keep <see cref="InventoryPlacement.LiftMargin"/> off the viewport's edges
+    /// (<see cref="OnScreen"/>).
     /// </summary>
     public float WindowScale { get; set; } = 1;
 
     /// <summary>
     /// Places the screen's window roots: centred (or where the bindings put them, <see cref="BaseOrigin"/>) plus the screen's offset, as large as
-    /// the layout (or a resize grip) says within <c>MinSize</c> / <c>MaxSize</c> and the viewport, fully on screen (a dragged one partly,
-    /// <see cref="OnScreen"/>). A viewport change moves a moved centred window by its alignment (Verified against MyGUI 3.2.2
+    /// the layout (or a resize grip) says within <c>MinSize</c> / <c>MaxSize</c> and the viewport, fully on screen — off the plain 100% scale with
+    /// <see cref="InventoryPlacement.LiftMargin"/> kept off the edges (<see cref="OnScreen"/>); a dragged one partly (<see cref="KeepVisible"/>).
+    /// A viewport change moves a moved centred window by its alignment (Verified against MyGUI 3.2.2
     /// Window.cpp for the properties; Meitou's approximation for the move: the window keeps its distance from the edges its Right / Bottom / centre
     /// flags name, the left / top ones by default, a Stretch edge keeps both); Stretch roots with pixel positions grow by the viewport's change.
     /// </summary>
     void PlaceRoots(Screen s, UiBindings b, int width, int height)
     {
         var viewport = new Vector2(width, height);
+        s.WindowScale = WindowScale;
 
         if (b.WindowPosition is null && b.WindowTop is null && s.Viewport != default && s.Viewport != viewport && s.Offset != Vector2.Zero)
         {
@@ -736,8 +745,8 @@ public sealed partial class MyGuiScreenHost
                 if (root.Align.Contains("Stretch") && !root.Align.Contains("HStretch")) h += height - s.FirstViewport.Y;
             }
 
-            var made = WindowLimits(root, b, new(w, h), width, height);
-            var sized = !bound && s.Size is { } size ? WindowLimits(root, b, size, width, height) : made;
+            var made = WindowLimits(s, root, b, new(w, h), width, height);
+            var sized = !bound && s.Size is { } size ? WindowLimits(s, root, b, size, width, height) : made;
             (w, h) = (sized.X, sized.Y);
             // A resize grip sizes the window after it was made (MyGUI's setCoord): its children align from the size it was made at.
             if (sized != made) b.MadeSizes[root.Name] = (made.X, made.Y);
@@ -774,16 +783,18 @@ public sealed partial class MyGuiScreenHost
     }
 
     /// <summary>
-    /// A window size within the root's <c>MinSize</c> / <c>MaxSize</c> and, when the bindings fit windows to the viewport, within the viewport less
-    /// 24 pixels.
+    /// A window size within the root's <c>MinSize</c> / <c>MaxSize</c> and, when the bindings fit windows to the viewport, within the viewport
+    /// less 24 pixels — or less <see cref="InventoryPlacement.LiftMargin"/> on both sides off the plain 100% scale, so a window lifted by the
+    /// cap fits with its margins instead of only being shrunk to touch.
     /// </summary>
-    static Vector2 WindowLimits(MyGuiWidget root, UiBindings b, Vector2 size, int width, int height)
+    Vector2 WindowLimits(Screen s, MyGuiWidget root, UiBindings b, Vector2 size, int width, int height)
     {
         var (min, max) = SizeLimits(root);
         float w = Math.Max(min.X, Math.Min(size.X, max.X)), h = Math.Max(min.Y, Math.Min(size.Y, max.Y));
         if (!b.FitWindowToViewport) return new(w, h);
 
-        return new(Math.Clamp(w, 0, Math.Max(0, width - 24)), Math.Clamp(h, 0, Math.Max(0, height - 24)));
+        float m = s.WindowScale == 1 ? 24 : InventoryPlacement.LiftMargin(width) * 2;
+        return new(Math.Clamp(w, 0, Math.Max(0, width - m)), Math.Clamp(h, 0, Math.Max(0, height - m)));
     }
 
     /// <summary>
@@ -824,10 +835,17 @@ public sealed partial class MyGuiScreenHost
 
     /// <summary>
     /// A window's top-left kept on screen: fully, or for a dragged window with its top edge and <see cref="KeepVisible"/> pixels in view.
+    /// A plain window off the plain 100% scale keeps <see cref="InventoryPlacement.LiftMargin"/> off every edge it is clamped at (the phone's
+    /// lifted windows read as parked, not glued, on the screen); at 100% the clamp reaches the edges exactly as ever, and a window that cannot
+    /// keep the margin on both sides keeps it on the left / top.
     /// </summary>
     static (float X, float Y) OnScreen(Screen s, Vector2 vp, Vector2 size, float x, float y)
     {
-        if (!s.Dragged) return (Math.Clamp(x, 0, Math.Max(0, vp.X - size.X)), Math.Clamp(y, 0, Math.Max(0, vp.Y - size.Y)));
+        if (!s.Dragged)
+        {
+            float m = s.WindowScale == 1 ? 0 : InventoryPlacement.LiftMargin(vp.X);
+            return (Math.Clamp(x, m, Math.Max(m, vp.X - size.X - m)), Math.Clamp(y, m, Math.Max(m, vp.Y - size.Y - m)));
+        }
 
         float keepX = MathF.Min(KeepVisible, size.X), keepY = MathF.Min(KeepVisible, size.Y);
         return (Math.Clamp(x, keepX - size.X, Math.Max(0, vp.X - keepX)), Math.Clamp(y, 0, Math.Max(0, vp.Y - keepY)));

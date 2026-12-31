@@ -153,9 +153,15 @@ sealed class InventoryLayout(PlayerInterface player)
 
     /// <summary>
     /// <paramref name="position"/> moved so <paramref name="window"/> lies inside the screen; one larger than the screen keeps its top left on it.
+    /// Away from the plain 100% scale the clamp keeps <see cref="InventoryPlacement.LiftMargin"/> off the edges instead of reaching them
+    /// (<see cref="MyGuiScreenHost.OnScreen"/>).
     /// </summary>
-    Vector2 OnScreen(UiRect window, Vector2 position) =>
-        new(Math.Clamp(position.X, 0, Math.Max(0, player.Width - window.Width)), Math.Clamp(position.Y, 0, Math.Max(0, player.Height - window.Height)));
+    Vector2 OnScreen(UiRect window, Vector2 position)
+    {
+        float m = player.InterfaceScale == 1 ? 0 : InventoryPlacement.LiftMargin(player.Width);
+        return new(Math.Clamp(position.X, m, Math.Max(m, player.Width - window.Width - m)),
+            Math.Clamp(position.Y, m, Math.Max(m, player.Height - window.Height - m)));
+    }
 
     /// <summary>
     /// Wait until both the main and pinned bags have synced before measuring independent Meitou inventories. Linked screens keep their own layout.
