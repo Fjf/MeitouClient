@@ -1868,7 +1868,8 @@ sealed class UserConfig
     public List<string> KeepAtLow { get; set; } = [];
     /// <summary>
     /// The key bindings that differ from the defaults (the engine's and the install's controls.cfg): action name to comma-separated keys, as
-    /// <see cref="Input.InputBindings.Apply"/> reads them; an empty value unbinds.
+    /// <see cref="Input.InputBindings.Apply"/> reads them; an empty value unbinds. A file whose <c>bindings</c> is null reads as none
+    /// (<see cref="Normalize"/>), so the defaults stand and no later save writes the null back.
     /// </summary>
     [BenchmarkNeutral]
     public Dictionary<string, string> Bindings { get; set; } = [];
@@ -2530,7 +2531,8 @@ sealed class UserConfig
     }
 
     /// <summary>
-    /// Keeps a hand-edited or older config inside the values the Metal path can use.
+    /// Keeps a hand-edited or older config inside the values this release can use: the numbers it clamps, the choices it replaces, and the tables it
+    /// reads as their empty default.
     /// </summary>
     void Normalize()
     {
@@ -2551,9 +2553,17 @@ sealed class UserConfig
         if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
         HudLayout?.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;
+        // A table the game always writes is null only because the file said null (a hand edit, or a write made before the reader repaired them).
+        // It reads as that table's own empty default, so nothing saved is lost and the next save writes the real table back: a config file that
+        // ever held e.g. "bindings": null heals on the first save instead of keeping the null and crashing the world boot over it every start.
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        Graphics ??= [];
+        HiddenLoadingScreenMods ??= [];
+        KeepAtLow ??= [];
+        Bindings ??= [];
+        SkinRaces ??= [];
         GroupTravel = (GroupTravel ?? new()).Bounded();
         AttackSlots = Math.Clamp(AttackSlots, FaithfulAttackSlots, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;

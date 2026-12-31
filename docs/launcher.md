@@ -410,6 +410,9 @@ interpolated string, which no translation could match.
   (`UpscalerSliders`). A newer file keeps its `version` and its unknown top-level keys (`[JsonExtensionData]`) when an older release saves.
 - A value of the wrong type is dropped by its JSON path and takes its default; the rest stay. Unparsable JSON gives all defaults.
   Either way the file is first copied to `meitou.user.<yyyyMMdd-HHmmss>.bak.json`.
+- A `null` where the game always writes a table (`bindings`, `graphics`, `keepAtLow`, `skinRaces`, `modSettings`, `modSettingPresets`,
+  `adoptedMods`, `hiddenLoadingScreenMods`) reads as that table's empty default and the next write puts the table back (`UserConfig.Normalize`);
+  for a key the game may leave out, a `null` is its own unset value and is written as one.
 
 ## Mod list
 

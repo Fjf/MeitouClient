@@ -13,6 +13,11 @@ than inline `Category:` prefixes.
   target could still be named through a cached view or gain a freshly-cut one, leaving the driver a view whose image was gone
   (SIGSEGV in `vkDestroyImageView`, seen on Android during settings A/B).
 
+### Settings
+
+- Fixed a `meitou.user.json` holding a null table (e.g. `"bindings": null`) ending the world boot and losing the player's key bindings on
+  every start; such a table now reads as nothing saved, and the next save writes the real table back.
+
 ## v0.59.2
 
 ### Clans progression and Titles
