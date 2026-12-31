@@ -220,6 +220,14 @@ sealed class BuildMode(PlayerInterface player)
     internal bool CanDragRotate => Active && WallLine is null && CurrentBuilding() is { LinksTogether: false } && !Gizmo.Dragging;
 
     /// <summary>
+    /// Whether the build screen holds a building, which takes the world's presses: the left press places or advances the ghost
+    /// (<see cref="BuildClick"/>, its refusal message when the ghost is red), the right drops the held one
+    /// (<see cref="BuildDiscard"/>), and no world press reaches a Move order. With the hand free this is false and the world keeps its
+    /// ordinary presses (docs/game/ui-input.md "Build menu").
+    /// </summary>
+    internal bool HoldsBuilding => Active && CurrentBuilding() is not null;
+
+    /// <summary>
     /// The ghost's turn (degrees), lift over where the cursor meets (units) and tilt factor.
     /// </summary>
     float _ghostYaw, _ghostLift, _ghostTilt = DefaultTilt;
@@ -1045,11 +1053,8 @@ sealed class BuildMode(PlayerInterface player)
             {
                 LayWall(host, active, lineEnd);
             }
-            else if (WallLine is null && CurrentBuilding() is { } building && !player.PointerPanel.PointerOverUi && player.Ray(player.Mouse) is { } ray
-                && player.Picking.GroundHit(ray.Origin, ray.Direction) is { } terrainHit)
-            {
-                PlaceGhost(host, building, ray, terrainHit);
-            }
+            else if (WallLine is null && CurrentBuilding() is { } building)
+                PlaceGhostUnderCursor(host, building, player.PointerPanel.PointerOverUi);
         }
 
         _buildMessage = Gizmo.Dragging && Gizmo.DragFailure != PlacementFailure.None
@@ -1106,6 +1111,20 @@ sealed class BuildMode(PlayerInterface player)
         float step = Math.Clamp(lift, -MathF.Max(0, _ghostMargins.Down), MathF.Max(0, _ghostMargins.Up));
         _ghostLift += step;
         _ghostMargins = new(_ghostMargins.Down + step, _ghostMargins.Up - step);
+    }
+
+    /// <summary>
+    /// The held building's ghost placed and judged where the cursor's ray meets the ground; does nothing with the cursor over the interface
+    /// (<paramref name="overUi"/>) or where the ray meets no ground. The frame's follow runs this at the cursor it is shown at
+    /// (<see cref="UpdateBuild"/>); a press runs it at the press's own point before anything judges the ghost (<see cref="BuildClick"/>),
+    /// which answers <paramref name="overUi"/> false on its own hit test — the hover's flag lags a frame and the phone's tap delivers its
+    /// point with the press.
+    /// </summary>
+    void PlaceGhostUnderCursor(BuildServices host, BuildingBuildData building, bool overUi)
+    {
+        if (overUi || player.Ray(player.Mouse) is not { } ray || player.Picking.GroundHit(ray.Origin, ray.Direction) is not { } terrainHit) return;
+
+        PlaceGhost(host, building, ray, terrainHit);
     }
 
     /// <summary>
@@ -2079,6 +2098,11 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (!Active) return false;
         if (Gizmo.Dragging) return true;
+
+        // The press judges the ghost at the press's own point: the phone's tap delivers its point with this press and the frame's follow
+        // has not run at it yet, so this is what places the ghost the click queues (a desktop cursor stands where the last frame placed it).
+        if (WallLine is null && Services is { } host && CurrentBuilding() is { } held)
+            PlaceGhostUnderCursor(host, held, overUi: false);
         if (WallClick()) return true;
         if (CurrentBuilding() is not { } building)
         {

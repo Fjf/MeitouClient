@@ -708,13 +708,18 @@ public sealed class TouchInputAdapter
     /// desktop right click on the ground orders). The tap keeps its click cycle when anything but open ground is under it (a character, a building,
     /// an item) or when nobody is selected, so inspection and selection behave as without it. While a context menu stands open the tap is the
     /// menu's (a row acts, elsewhere the tap closes it, <see cref="Ui.ContextMenuWindow.ContextMenuRelease"/>), as on the desktop where the press
-    /// reaches no order while a menu is open (<see cref="PlayerInterface.MouseDownCore"/>). Returns whether it ordered.
+    /// reaches no order while a menu is open (<see cref="PlayerInterface.MouseDownCore"/>). While the build screen holds a building the tap is the
+    /// build's too — its place-ghost click (<see cref="Building.BuildMode.BuildClick"/>) — as on the desktop where neither button reaches a walk
+    /// order with a building held; a build screen with the hand free keeps the walk, the desktop's right press falling through to the order then
+    /// too. Returns whether it ordered.
     /// </summary>
     bool WorldTapMoves(Vector2 at)
     {
         if (!_pressWasWorld || _host.Player is not { } player || player.SelectedIds().Count == 0) return false;
 
         if (player.ContextMenuWindow.ContextMenuOpen) return false;
+
+        if (player.Build.HoldsBuilding) return false;
 
         if (player.Picking.PickAt(at).Kind is not Meitou.Game.Ui.WorldPicking.Picked.None) return false;
         if (player.Ray(at) is not { } ray || player.Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return false;

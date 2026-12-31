@@ -179,7 +179,11 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   fresh-config-and-explicit-wins persist; the phone's factor rides on top of it): every window, dialog and title screen the setting paints, and the
   layout texts and the frame's minimum text size with them, land at 0.8 of what the plain default drew — the user's 2026-12-30 ask after the
   inventory opened cut off at the screen's edges while the character sheet, painted at 0.8 then, "fits the phone perfectly". The settings menu edits
-  it afterwards and a saved value of one's own always wins (the boot's line: `android   settings: interface scale 0.8 saved for the phone`). Font
+  it afterwards and a saved value of one's own always wins (the boot's line: `android   settings: interface scale 0.8 saved for the phone`). At any
+  scale but 1 the windows' keep-on-screen clamps hold an **edge margin** (`InventoryPlacement.LiftMargin`: 2% of the screen's width, at least 20 px
+  — 47 px on the S25): a window the scale pushed against an edge stands a visible gap off it (the lift's whole intent), and a window taller or wider
+  than the screen keeps the margin at its left / top; at 100% the clamps reach the edges exactly as ever (`MyGuiScreenHost.OnScreen`,
+  `InventoryLayout`). Font
   size stays untouched: it is the text's pixel offset, no multiplier, and every text that follows the interface scale already shrinks with the one
   key. The corner cluster's own sizes ride no setting (the bullet above): they are finger targets — at the S25's density the 120 px disc is ~46 dp,
   already the size Android recommends, and 0.8 of it would sit under a comfortable tap — and nothing corner-anchored is ever cut off; where faithful
@@ -336,7 +340,13 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
 - A **tap on open ground while characters are selected** is a **Move order** to the point under the finger, not the left click (`WorldTapMoves`): a
   right-button `Move` with the desktop's marker, the phone's tap-to-walk. It takes over the click cycle only when the squad is selected, the press
   began on the world and the picking's `PickAt` finds nothing but ground under the tap; a tap on a character, an object or with no selection keeps
-  the normal click (inspect, select, clear).
+  the normal click (inspect, select, clear). It stands down like the context-menu guard before it: with the build screen open **and a building in
+  hand** (`BuildMode.HoldsBuilding`) the tap is the build's left click, because on the desktop's right button no building walks then either —
+  `BuildDiscard` and `BuildPickUp` consume the press and the world's move never sees it. The ghost itself is judged and placed at the press's own
+  point (`BuildMode.PlaceGhostUnderCursor`, called from `BuildClick`), so the queue's ghost stands under the finger: the phone's tap delivers its
+  point with the press, before the frame's follow could have run at it. **Verified** on the S25 (2026-12-31): with a torch post in hand a ground tap
+  answers with the placement's red refusal (the notice, not a walk; the ghost stands at the finger) and `log_actions.txt` gains no `GoTo` for the
+  character while the same tap outside build mode logs `Idle -> GoTo ... Move order` and walks.
 
 ## Soft keyboard
 
