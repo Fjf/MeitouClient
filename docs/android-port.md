@@ -126,6 +126,17 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   (`[Flick]`) centred over its head at the mobile scale, the `[Mu]`-style clan tag rides under it in multiplayer, and the idle names show grey
   — as on the desktop; screenshots `docs/images/android-nametags-before.png` (nothing over the characters) and
   `docs/images/android-nametags-after.png`.
+- The game frame steps the agent channel's timed camera move (`AgentWorld.ControlCameraMoveTick`) before it applies the rig camera, where
+  `GameLoop.MoveCamera` calls it (`HeadlessGameLoop` and `MetalGameLoop` do likewise): a `camera ... --over <s>` command only registers the move,
+  and this tick is what eases it frame by frame and at its end writes the command's deferred reply. Left out, the move never advanced or finished,
+  the command never answered, and every later command queued behind the unanswered one. The touch camera rode the bug out untouched either way:
+  its twist, pan and pinch easings are key injections the rig's own tick inside `Session.Advance` spends. **Observed** on the S25 2026-12-31
+  (the perf matrix: `--over` commands parsed and logged, never executed; instant commands worked). **Verified** on the same day on a real S25:
+  a `--over 5` focus eased to its target and answered ok at 5.3 s, a follow-up command answered immediately, and a `--over 3` orbit completed.
+- A phone's boot has no command line, so its agent control channel opens from a `meitou.dev` marker file in the data folder
+  (`AndroidDevHooks.Read`, whose `port=` names the port to bind; without the marker nothing binds, so a shipped build cannot be steered).
+  `BootWorld` sits `InitControl` where the desktop and Metal loops sit theirs, and `RunGameFrame` runs `PollControl` once a frame like every
+  other loop: the socket, its queued commands and the deferred replies are spent there.
 - Android's base directory has no content tree, so Meitou's own loose assets (the ones the desktop build copies beside the exe: `Assets/Christmas`,
   `Assets/Kenshmas`, `locale/`) must sit under the files dir with the names the code asks for (`Assets/Christmas`, capital: the Linux filesystem is
   case-sensitive). Without them the boot fails in `MarkerRenderer.Create` (`ChristmasModels` reads them unconditionally).

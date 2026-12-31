@@ -3374,6 +3374,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void FollowWithCamera(double dt)
     {
         // The squad tour and character flights hold the camera while they fly; otherwise the rig owns the view.
+        host.AgentWorld.ControlCameraMoveTick();   // a timed `camera ... --over` move, before the camera is drawn (the desktop's MoveCamera step)
         if (_photo is { Active: true } && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
         if (!_tourHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
         bool photo = _photo is { Active: true };
