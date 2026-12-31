@@ -302,8 +302,13 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   reuse existing catalog keys; **Aim**, **Quicksave**, **Quickload** and an uncontexted **Rest** are hand-written entries added to every built-in
   catalog.
 - Two fingers are the camera (`TouchGestureRecognizer` + `TouchInputAdapter`, driven by the Android loop's per-frame `Advance`), all through the
-  injection path (synthetic key/wheel state, so rebinding and mods see normal input). Both camera feeds **run from the hold's first frame**
-  (a small pre-latch motion may press both) until the press **latches** to one: net centroid travel past `PanLatchDp` 24 dp (boot-logged in
+  injection path (synthetic key/wheel state, so rebinding and mods see normal input). Both camera feeds **count only past the press's slop**
+  — nothing pans until the pair's net centroid travel clears `PanSlopDp` (5 dp, ~14 px at the S25) and nothing turns until its net line angle
+  clears `TwistSlopDeg` (3°), boot-logged in this screen's px like the tap slops (the user's 2026-12-31 report: the tiniest drift moved the
+  camera, and an intended rotation rode with a slight pan). The gates are **sticky** (a stroke that crosses keeps feeding even if it drifts
+  back) and **snap-free** (the gated frames' deltas are consumed and dropped, so motion proceeds from the crossing, not from the press's
+  start); the measure is net travel, not per-axis, because a wobbling pair nets nothing while a flick nets everything. Past the slops both
+  feeds run until the press **latches** to one: net centroid travel past `PanLatchDp` 24 dp (boot-logged in
   this screen's px, like the tap slops) locks the **pan** — the rotate feed goes quiet for the press's rest — and net line angle past
   `TwistLatchDeg` 12° locks the **rotation** — the pan feed goes quiet and any pan key held before the lock releases. The first threshold
   crossed owns the press until the last finger lifts; the angle wins the tie of a same-move double crossing (the bigger-net

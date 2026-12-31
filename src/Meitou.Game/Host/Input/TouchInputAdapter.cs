@@ -27,14 +27,14 @@ enum TouchPhase
 /// <summary>
 /// What a pair of fingers does together, as <see cref="TouchGestureRecognizer"/> latches it: the answers the engine gets from touch for the
 /// mouse's other tools. A pair's press latches to TwoFingerPan or TwoFingerTwist, whichever threshold crosses first, and until it latches
-/// both feeds run; CameraPitch takes the frame from a pair as soon as a
+/// both feeds that have crossed their slop run; CameraPitch takes the frame from a pair as soon as a
 /// third finger joins; LongPress is the right button a still finger answers with, recognized on the single finger's still release
 /// (<see cref="TouchInputAdapter.LongPressMs"/>).
 /// </summary>
 public enum TouchGesture
 {
     /// <summary>
-    /// Not a gesture (a single finger, or a pair whose press has latched to nothing yet — every pair feed still runs).
+    /// Not a gesture (a single finger, or a pair whose press has latched to nothing yet — every pair feed that has crossed its slop runs).
     /// </summary>
     None,
 
@@ -75,9 +75,10 @@ readonly record struct TouchPointer(TouchPhase Phase, int PointerId, float X, fl
 /// synthetic state the control channel's headless feed proved works with no device attached (<see cref="GameLoop.FeedHeadlessMouse"/>):
 /// the position and buttons go into the holder the world's ticks poll (<c>ClientSession.Input</c>, <see cref="InputState"/>) and the hover
 /// and clicks go through the interface's own entries (<see cref="PlayerInterface.MouseDown"/>, <see cref="PlayerInterface.MouseMove"/> and
-/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera, and the only way to move it: their feeds run from the hold's first
-/// move until the press latches to one of them — net travel locks the pan (and the rotate keys go quiet), net angle locks the rotation (and
-/// the pan keys go quiet) — panning with the pan
+/// <see cref="PlayerInterface.MouseUp"/>). Two fingers are the camera, and the only way to move it: neither feed counts until the press
+/// crosses that feed's slop (net travel <see cref="PanSlopDp"/> for the pan, net angle <see cref="TwistSlopDeg"/> for the rotation), then
+/// they run until the press latches to one of them — net travel locks the pan (and the rotate keys go quiet), net angle locks the rotation
+/// (and the pan keys go quiet) — panning with the pan
 /// keys' own step (the state <see cref="Cameras.StrategyCamera"/> reads for its keys and edges, fed here by injecting the keys the pan
 /// actions are bound to, so the engine's pan speed and every consumer of those keys stay untouched) and zooming through
 /// <see cref="InputState.AddWheel"/>, the wheel the camera's zoom consumes, gated by no latch; the pair's turning line angle turns the
@@ -210,6 +211,25 @@ public sealed class TouchInputAdapter
     const float DragScrollLinePx = 40f;
 
     /// <summary>
+    /// The net centroid travel a two-finger press must cover before its <b>pan</b> feed counts at all — the stroke's slop: <c>5 dp</c>
+    /// (~14 px on the S25). Nothing pans and nothing rotates until a feed's slop is crossed (the user's 2026-12-31 report: the tiniest
+    /// finger drift moved the camera, and an intended rotation came with a slight pan too); motion then proceeds from the crossing, the
+    /// gated frames' deltas consumed and dropped so the opening carries no accumulated snap-jump, and the gate stays open for the press's
+    /// rest, like a latch. The measure is the pair's <i>net</i> centroid travel, not per-axis: a resting or wobbling pair drifts back and
+    /// nets nothing, a deliberate flick nets its whole stroke in a frame or two — which kills the accidental pan best without costing a
+    /// fast flick more than the frames under the slop. <see cref="PanLatchDp"/> is the far larger lock that mutes the <i>other</i> feed.
+    /// Tunable.
+    /// </summary>
+    const float PanSlopDp = 5f;
+
+    /// <summary>
+    /// The net angle a two-finger press must turn before its <b>twist</b> feed counts at all — the rotation's slop: <c>3°</c>, above the
+    /// few degrees a translating pair's line wanders and well under the <see cref="TwistLatchDeg"/> lock, so a deliberate turn loses only
+    /// its first degrees to nothing. Sticky and snap-free like <see cref="PanSlopDp"/>. Tunable.
+    /// </summary>
+    const float TwistSlopDeg = 3f;
+
+    /// <summary>
     /// The density-independent pixels of net centroid travel that lock a two-finger press to a pan for its rest — the rotate feed goes
     /// quiet from the lock on: <c>24 dp</c> (~63 px on the S25) is a deliberate stroke, well past a turning pair's centimetre of drift, and
     /// crossed early enough in a drag for the lock to own the rest of it. <see cref="LogTolerances"/> logs the pixels this screen's density
@@ -246,8 +266,8 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// Pixels a frame's drag must move an axis for that axis's pan key to press: a still or drifting finger releases the keys (the camera
-    /// stops), moving presses them again. Smaller than the recognizer's latch thresholds and pinch gate on purpose — those ask what the
-    /// press has become, once; this only asks how hard the fingers are moving now.
+    /// stops), moving presses them again. Smaller than the recognizer's slops, latch thresholds and pinch gate on purpose — those ask what
+    /// the press has become, once; this only asks how hard the fingers are moving now.
     /// </summary>
     const float PanAxisDeadzonePx = 1f;
 
@@ -289,6 +309,13 @@ public sealed class TouchInputAdapter
     /// What the finger(s) down are doing, see <see cref="SingleGesture"/>. Engine thread only.
     /// </summary>
     SingleGesture _gesture;
+
+    /// <summary>
+    /// Whether the running multi-finger stroke belongs to the open world map: latched at <see cref="MultiBegin"/> from the map's answer at
+    /// the pair's centre, and read by <see cref="EndFrame"/> to send the stroke's pan and pinch to the map and its twist and tilt to nothing.
+    /// Engine thread only.
+    /// </summary>
+    bool _multiOnMap;
 
     /// <summary>
     /// When the primary finger came down, <see cref="Environment.TickCount64"/>; with the press's stillness it decides a long press at the
@@ -379,7 +406,7 @@ public sealed class TouchInputAdapter
     /// <summary>
     /// Logs the tolerances once, in dp and in the pixels this screen's density came to: the numbers a tap that misfired gets read
     /// against. Waits for the host to have reported a density and both sizes, so the pixels are the screen's own, and hands the pair's
-    /// latch thresholds to its recognizer at the same moment.
+    /// slops and latch thresholds to its recognizer at the same moment.
     /// </summary>
     static void LogTolerances()
     {
@@ -387,10 +414,10 @@ public sealed class TouchInputAdapter
 
         s_tolerancesLogged = true;
         float pxPerDp = PxPerDp();
-        s_engine?._recognizer.SetLatchThresholds(PanLatchDp * pxPerDp, TwistLatchDeg);
+        s_engine?._recognizer.SetThresholds(PanSlopDp * pxPerDp, TwistSlopDeg, PanLatchDp * pxPerDp, TwistLatchDeg);
         Console.WriteLine($"android   touch: tap slop {TapSlopDp:0.#} dp = {TapSlopDp * pxPerDp:0} px, still-hold slop {LongPressSlopDp:0.#} dp =" +
-            $" {LongPressSlopDp * pxPerDp:0} px, pan latch {PanLatchDp:0.#} dp = {PanLatchDp * pxPerDp:0} px, twist latch {TwistLatchDeg:0.#}°," +
-            $" {pxPerDp:0.00} surface px per dp");
+            $" {LongPressSlopDp * pxPerDp:0} px, pan slop {PanSlopDp:0.#} dp = {PanSlopDp * pxPerDp:0} px, twist slop {TwistSlopDeg:0.#}°," +
+            $" pan latch {PanLatchDp:0.#} dp = {PanLatchDp * pxPerDp:0} px, twist latch {TwistLatchDeg:0.#}°, {pxPerDp:0.00} surface px per dp");
     }
 
     /// <summary>
@@ -463,6 +490,19 @@ public sealed class TouchInputAdapter
             menu.MouseDown(at, MouseButton.Left);
             _pressPages = menu.PressScrolls;
             _gesture = SingleGesture.SettingsPress;
+            return;
+        }
+
+        // The open world map's viewport takes the press exactly as the desktop's mouse press does — which is why the phone must ask before
+        // the world: the map's canvas is no hit-test control, so PressLandsOnWorld would call the map the ground and a tap there would walk
+        // the squad (the map-consume leak). Forwarded at once, the map pans live from the press (MapPointerDown's rule, no threshold) and
+        // the release is the desktop's left click on the map; the still hold is the map's right button, its move order (see EndPointer).
+        if (_host.Player is { } player && player.MapTakesPress(at))
+        {
+            Press(at, input);
+            _pressWasWorld = false;
+            _pressPages = false;   // the map answers its own drag: it pans it, and does not page like a window
+            _gesture = SingleGesture.MapPress;
             return;
         }
 
@@ -549,6 +589,13 @@ public sealed class TouchInputAdapter
                 Drag(at, input);
                 break;
 
+            case SingleGesture.MapPress:
+                // The map pans under the finger (the MouseMove chain's MapPointerMove takes it); the stroke's furthest travel still decides
+                // tap against still-hold at the release, and never turns into a marquee: past any travel the stroke stays the map's drag.
+                Drag(at, input);
+                _maxDragPx = MathF.Max(_maxDragPx, _recognizer.PrimaryDragDistance);
+                break;
+
             case SingleGesture.WorldHold:
                 Drag(at, input);
                 _maxDragPx = MathF.Max(_maxDragPx, _recognizer.PrimaryDragDistance);
@@ -631,7 +678,7 @@ public sealed class TouchInputAdapter
     /// </summary>
     void EndPointer(int pointerId, Vector2 at, InputState? input)
     {
-        bool stillHold = _gesture == SingleGesture.WorldHold && _maxDragPx < LongPressSlopPx
+        bool stillHold = _gesture is SingleGesture.WorldHold or SingleGesture.MapPress && _maxDragPx < LongPressSlopPx
             && Environment.TickCount64 - _downMs >= LongPressMs;
         int remaining = _recognizer.PointerUp(pointerId);
         if (remaining > 0)
@@ -660,6 +707,15 @@ public sealed class TouchInputAdapter
                     Press(at, input);
                     Release(at, input);
                 }
+                break;
+
+            case SingleGesture.MapPress:
+                // The left press the map already holds ends as the desktop's left release (MapPickUp: nothing unless the map's own pick is
+                // armed). Held still past the hold it is additionally the phone's quick right button: the map's right press arms and its
+                // release orders the selection to move (MapRightDown/MapRightUp) — the original's map move order, no ground tap underneath.
+                // No context-menu path here: a target projected under a map pixel is not under the finger.
+                Release(at, input);
+                if (stillHold) RightTap(at, input);
                 break;
 
             case SingleGesture.MarqueeDrag:
@@ -762,6 +818,7 @@ public sealed class TouchInputAdapter
             case SingleGesture.ForwardedPress:
             case SingleGesture.WindowScroll:
             case SingleGesture.MarqueeDrag:
+            case SingleGesture.MapPress:
                 Release(_recognizer.PrimaryPosition, input);
                 break;
             case SingleGesture.WorldHold:
@@ -770,6 +827,12 @@ public sealed class TouchInputAdapter
         }
 
         _gesture = SingleGesture.Multi;
+        // Which strokes the map owns latches with the gesture, per press: the desktop's mouse hand commits the whole drag to the window it
+        // pressed in, and a per-frame answer would let a stroke leak from the map to the camera at the viewport's edge mid-drag. The map's
+        // pan and zoom feeds are the centroid's, so the centroid answers the question: over the open map, this stroke's travel pans the map
+        // and its spread zooms it (the original's left-drag pan and wheel zoom, docs/game/ui-screens.md "Map"); over nothing else does the
+        // stroke move the camera at all.
+        _multiOnMap = _host.Player is { } ui && ui.MapTakesPress(_recognizer.MeanPosition);
         ResolvePanKeys();
         ResolveTwistKeys();
         ResolvePitchKeys();
@@ -777,7 +840,8 @@ public sealed class TouchInputAdapter
 
     /// <summary>
     /// Once the frame's reports are applied: what the fingers moved over the frame goes to the camera, which the fingers alone move. A pair's
-    /// feeds run from its first move and its latch mutes one for the press's rest (docs/android-port.md): the
+    /// feeds count from the first move whose press has crossed that feed's slop (nothing pans or turns before) and its latch mutes one for
+    /// the press's rest (docs/android-port.md): the
     /// mean travel presses the pan actions' own keys with the drag's direction — the state
     /// <see cref="Cameras.StrategyCamera.Frame"/> pans on, at its pan speed (camera speed · boom / 600), leash, bounds and follow-clears
     /// included, exactly as the desktop's arrow keys get it; the direction quantizes per axis to what the keys offer, and the world follows
@@ -804,16 +868,33 @@ public sealed class TouchInputAdapter
             if (_recognizer.MultiGesture == TouchGesture.CameraPitch)
             {
                 // Three fingers own the frame: only the tilt feed runs, and it keeps owning it until every finger leaves — the pair a
-                // triple leaves behind drives nothing, as the finger a finished pair leaves behind drives nothing.
-                pitch = _recognizer.TakePitchDelta();
+                // triple leaves behind drives nothing, as the finger a finished pair leaves behind drives nothing. The map has no tilt:
+                // over it the drag is consumed and fed nowhere.
+                var drag = _recognizer.TakePitchDelta();
+                if (!_multiOnMap) pitch = drag;
+            }
+            else if (_multiOnMap)
+            {
+                // The map owns this stroke (it latched at MultiBegin): the centroid's travel pans the map and the pair's spread spends its
+                // pinch notches on the map's zoom at the centre — the original's left-drag pan and wheel zoom (docs/game/ui-screens.md
+                // "Map") — and the twist and camera keys stay released: the camera under the map stands still.
+                var drift = _recognizer.TakeMeanDelta();
+                _recognizer.TakeTwistDelta();
+                float spread = _recognizer.TakeSpreadDelta();
+                _host.Player?.MapTouchPan(drift);
+                if (_recognizer.PinchFeedOpen) _host.Player?.MapPinch(_recognizer.MeanPosition, spread / PinchPixelsPerNotch);
             }
             else
             {
-                // Both feeds run until the press latches; the mute is this frame's movement, so SteerPanKeys releases whatever the frames
-                // before the lock held, and the pinch wheel answers to no latch — it feeds during either lock and before either.
-                pan = Direction(_recognizer.TakeMeanDelta());
-                twist = _recognizer.TakeTwistDelta();
+                // Both feeds run once open until the press latches; the recognizer's slop gates hold a feed at zero until the press's net
+                // travel/angle crosses them — the frame's deltas are taken regardless, so nothing accumulates behind a closed gate and the
+                // opening carries no jump. The mute is this frame's movement, so SteerPanKeys releases whatever the frames before the lock
+                // held, and the pinch wheel answers to no latch — it feeds during either lock and before either.
+                var mean = _recognizer.TakeMeanDelta();
+                float turnDeg = _recognizer.TakeTwistDelta();
                 float spread = _recognizer.TakeSpreadDelta();
+                pan = _recognizer.PanFeedOpen ? Direction(mean) : default;
+                twist = _recognizer.TwistFeedOpen ? turnDeg : 0f;
                 if (_recognizer.MultiGesture == TouchGesture.TwoFingerPan) twist = 0f;
                 else if (_recognizer.MultiGesture == TouchGesture.TwoFingerTwist) pan = default;
                 if (_recognizer.PinchFeedOpen) pinch = spread;
@@ -1021,6 +1102,14 @@ public sealed class TouchInputAdapter
         /// travel decides between a tap and a drag.
         /// </summary>
         WorldHold,
+
+        /// <summary>
+        /// The press went to the open world map as the desktop's left press does: forwarded at its down, so the map pans live from the
+        /// press's point (the interface's <c>MapPointerDown</c>, no threshold) and its release is the desktop's left click on the map; held
+        /// still, the release is additionally the map's right button, the selection's move order (<see cref="EndPointer"/>). A drag never
+        /// becomes a marquee.
+        /// </summary>
+        MapPress,
 
         /// <summary>
         /// The waiting press's finger cleared the tap slop: the game holds the left button from the press's point and draws its box select
