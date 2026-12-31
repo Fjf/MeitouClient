@@ -445,6 +445,12 @@ public sealed unsafe class VulkanDevice : IDisposable
 
             // The entry and its views stay until the frames in flight are done (a pass recorded later this frame may still name them).
             if (entry.Image.Handle == 0 || !_releasedTextures.Add(index)) return;
+
+            // The cached lookups go now, before this frame ends: a holder that still names the released texture must then read
+            // the null view, never a cached view the deferred destroy below will take back while a later frame still runs it
+            // (that in-flight name of a destroyed view is the device's crash). The view objects themselves stay and go below.
+            if (_textureViews.TryGetValue(index, out var cutNow))
+                foreach (var v in cutNow) _viewCache.TryRemove(_viewKeys[v], out _);
         }
 
         var alloc = entry.Allocation;
@@ -491,7 +497,8 @@ public sealed unsafe class VulkanDevice : IDisposable
     readonly Dictionary<int, List<int>> _textureViews = [];
 
     /// <summary>
-    /// A view of a texture's level and layer range: cut on the first ask and kept until the texture is released. Any thread.
+    /// A view of a texture's level and layer range: cut on the first ask and kept until the texture is released; a texture whose release has begun
+    /// (or whose entry is gone) answers the null view, so no view is ever cut on an image that is gone or slated to go. Any thread.
     /// </summary>
     public unsafe GpuView View(GpuTexture texture, int baseLevel, int levels, int baseLayer, int layers, GpuViewType type, GpuSwizzle swizzle)
     {
@@ -502,6 +509,12 @@ public sealed unsafe class VulkanDevice : IDisposable
         lock (_tableGate)
         {
             if (_viewCache.TryGetValue(key, out index)) return new GpuView(index);
+
+            // The two states of a texture past its release, both answering the null view: release registered (its cached views
+            // were dropped the moment it was, so a stale holder's ask lands here and must not name the doomed image), or the
+            // deferred destroy already ran (the entry is empty, and a view cut on the null image would outlive every record of
+            // this index and dangle on a destroyed image).
+            if (_releasedTextures.Contains(texture.Index) || _textureTable[texture.Index].Image.Handle == 0) return GpuView.Null;
 
             var info = new ImageViewCreateInfo
             {

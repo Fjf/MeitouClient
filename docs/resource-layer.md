@@ -128,7 +128,9 @@ A dense index into the backend's table plus the description. The renderers canno
 backend's objects, which is the point of the layer; the backend resolves the index (an array
 lookup). Vulkan's tables are appended under a lock and read without one, the view cache too (a view is looked up per draw); a released entry is
 cleared once no frame in flight reads it, and its index is never reused (caches compare views and
-buffers by index). A pipeline handle is its description plus, where the backend has one, its native
+buffers by index). A texture whose release has begun hands out no views: its cached lookups drop the moment the release registers and further
+asks answer the null view, so no frame after the release can name a view the release's deferred destroy takes back (a stale holder naming one
+in flight is the driver's crash). A pipeline handle is its description plus, where the backend has one, its native
 handle: a bind needs no lookup, and `--bench-tris`'s variant of the same description stays apart. The alternative - backend interfaces (`IGpuImage`, `IGpuBuffer`, `IGpuSampler`) - would
 cost a virtual call per use and a type change in every renderer signature, against a codebase that
 is value-typed and allocation-free in the frame path.

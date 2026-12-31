@@ -505,6 +505,22 @@ and its height tangent clear of A's rim (flush-above-C sat on A's rim and read a
   interface's desktop-scale draw over it, and the first-run disk-cache bakes (the object LODs took 51.2 s of worker time, one-off — later
   boots read the cache). The cost lines to read for A/B runs: the `android   alive:` beats every 10 s give fps, and a clean shutdown's
   dispose prints the water's (`WaterRenderer.Dispose`) and the characters' (`CharacterRenderer`) costs.
+- **Meitou bug, fixed** (shared Vulkan renderer, not Android-only; **Observed** twice on the S25, 2026-12-31): restoring a live `gfx` switch
+  mid-session — hit on the perf A/B's `Tone map and grade` off→on restore, once per session — SIGSEGVed the loop thread in
+  `vkDestroyImageView` (read at address 0) and killed the process; the off side and boot-time values were fine, only the live restore path
+  crashed. The teardown hole (found at the device seam, `VulkanDevice`): a released post-chain target stopped owning its views — a stale
+  holder could still look one up from the view cache and name it in a later frame, whose work the release's deferred destroy (tied to the
+  release frame's fence) does not wait for, and a view newly asked for after the destroy ran was cut on the texture's empty entry and
+  recorded nowhere, so it outlived its image. Either leaves the driver a view whose image is gone, which is what its next
+  `vkDestroyImageView` dereferences at 0. The fix is the release itself (contract in [resource-layer](resource-layer.md) "The handle's
+  shape"): a texture whose release has begun hands out no views — its cached lookups drop the moment the release registers and further asks
+  answer the null view — so no frame after the release can name a doomed view; the deferred destroy of the view objects is unchanged.
+  A/B evidence: the desktop (RTX 3060, `--headless`, fault tracking on) never reproduced the crash across 8244 channel `gfx` flips of every
+  post-chain switch with camera motion between rounds, and an earlier round of single and combined tone-map waves (**not yet reproducible on
+  desktop** — the device's tighter memory and present timing is what made the window land); the fixed build soaked 8 min of random
+  off→on restore waves over 16 post-chain rows — 5272 flips, ~165 of them a `Tone map and grade` off→on restore — with frames running,
+  zero crashes, picture unharmed (before/after at a pinned camera pose identical). Metal: same shared contract at its own backend seam,
+  unchanged and untested here.
 
 ## Code mods
 

@@ -5,6 +5,14 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## Unreleased
+
+### Graphics and loading
+
+- Fixed a crash when a graphics setting that rebuilds the post chain (e.g. tone mapping) was turned back on mid-session: a released render
+  target could still be named through a cached view or gain a freshly-cut one, leaving the driver a view whose image was gone
+  (SIGSEGV in `vkDestroyImageView`, seen on Android during settings A/B).
+
 ## v0.59.2
 
 ### Clans progression and Titles
