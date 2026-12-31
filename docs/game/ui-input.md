@@ -42,7 +42,9 @@ left character panel only; the squad bar keeps the player's squad tab and portra
 While a selected character sneaks, an NPC that is up gets the verb "Stealth KO" with its chance beside it ([context menu](#context-menu-verbs)) and a quick right click on it gives
 that instead of an attack ([combat](combat.md#stealth-knock-out)); the first sneaking selected character goes.
 
-Original strategy camera actions/zoom flags are in [camera](../formats/camera.md). Engine defaults:
+Original strategy camera actions/zoom flags are in [camera](../formats/camera.md). Selecting never moves or follows the camera, and no selection
+change re-arms the follow a pan cleared; a portrait double click / right click and a new game's start do (**Verified** live through the harness,
+2026-12-31, [Focus and tracking](../formats/camera.md#focus-and-tracking); the number key's double tap focuses through the same code). Engine defaults:
 Space pause,F2/F3/F4=1/2/5,F5 save,F9 load; Tab is the original's change_squad (the settings open from the Esc menu, ToggleSettings is unbound by default); current complete keys in [viewer](../viewer.md)
 and [engine](../engine.md). User bindings and viewer/cinematic bindings have separate lifetimes.
 Settings-tab labels/type/ranges/restart semantics: [settings](../formats/settings.md).

@@ -5,8 +5,11 @@ situation before or after implementing it in MeitouClient. An RE_Kenshi plugin (
 inside the game serves commands on a named pipe. `kh.exe` sends one command and prints the reply.
 [`kh_tcp.py`](#tcp-control) exposes play commands over a persistent local TCP connection.
 
-Needs Kenshi 1.0.65 with [RE_Kenshi](https://github.com/BFrizzleFoShizzle/RE_Kenshi) (KenshiLib 0.5.0); the
-Re_Dev cheat menu (`kep-devtools`) is optional. GPL-3.0-or-later, as KenshiLib requires of its plugins.
+Needs Kenshi 1.0.65 with [RE_Kenshi](https://github.com/BFrizzleFoShizzle/RE_Kenshi) (KenshiLib 0.5.0; the 0.5.1 RE_Kenshi 0.3.5 ships works,
+built here with Zig 0.14.1); the Re_Dev cheat menu (`kep-devtools`) is optional. GPL-3.0-or-later, as KenshiLib requires of its plugins. A Steam
+1.0.68 (Newland) install works after RE_Kenshi's install step patches the exe down to the 1.0.65 engine (manually: the zip's
+`tools\courgette64.exe -apply kenshi_x64.exe tools\kenshi_x64.exe.patch <out>`); the main menu version line then reads
+`RE_Kenshi … - Kenshi 1.0.65 - x64 (Newland)`.
 
 ## Build and install
 
@@ -119,6 +122,9 @@ are the raw skill levels.
 - Other plugins change behaviour. For a vanilla reference the fixes are off, each file's original beside it as `.orig`:
   KEP's (`mods\KenshiExtensionPlugin\plugin\kep_settings.json`), RE_Kenshi's (`RE_Kenshi.ini`: `FixRNG`,
   `FixModListScroll`) and Re_Dev's fast travel (`mods\kep-devtools\kep_devtools_settings.json`).
+- `data\mods.cfg` holds only the vanilla content and `KenshiHarness.mod`: enabling a baked texture-override mod in the original
+  (e.g. a `MeitouMobilePack` folder left in `mods\` by a MobilePack bake) ends the world load at Ogre `Mipmap index out of range`
+  with a hung frame loop; the same new game loads with it off, and `kh load` of an old save fails likewise (**Observed** 2026-12-31).
 - The game is 1.0.65, our decompile 1.0.68.
 
 ## How it works

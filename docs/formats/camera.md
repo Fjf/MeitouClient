@@ -133,11 +133,25 @@ not the game speed, so the camera works while the game is paused. Several inputs
 
 - **`focus_char` (F, event 0x11)** puts the pivot on the first selected character's position (its floor becomes the viewed floor),
   settles the pivot's height at once and clears any tracking. Boom, yaw and pitch stay. It does not follow.
-- **Tracking** (a double click on a character's portrait, per the tutorial text): the camera holds the character's handle. Every
-  frame the pivot is set to the character's position + 10 up (more inside a building, by the building's per-floor value, **Observed**),
-  with no ground smoothing; the eye clearance still lifts it. Panning, `focus_char` and the free camera clear it; zoom and turn keep it.
-  While tracking, the pointer at an edge turns the camera instead of panning (**Observed**: x edge ∓3 yaw input, y edge ∓1 tilt input
-  per frame). Edge scrolling is also suppressed after some events until the pointer moves right (a quirk, **Observed**).
+- **Tracking** (a double click on a character's portrait, per the tutorial text; **Verified** live, see the harness note below): the camera holds the
+  character's handle. Every frame the pivot is set to the character's position + 10 up (more inside a building, by the building's per-floor
+  value, **Observed**), with no ground smoothing; the eye clearance still lifts it. Panning, `focus_char` and the free camera clear it; zoom and
+  turn keep it. While tracking, the pointer at an edge turns the camera instead of panning (**Observed**: x edge ∓3 yaw input, y edge ∓1 tilt
+  input per frame). Edge scrolling is also suppressed after some events until the pointer moves right (a quirk, **Observed**).
+- **What arms and clears tracking** (**Verified**, 2026-12-31, [KenshiHarness](../../tools/KenshiHarness/README.md): RE_Kenshi 0.3.5 + KenshiLib
+  0.5.1 on the downgraded Steam 1.0.65 (Newland) engine, a fresh Wanderer new game, `state --json` camera/centre/`screen` sampled while the unit
+  walked and the game ran 2-4x): a fresh new game starts with the starting character tracked (no gesture given, pivot == position every sample
+  while he walked). A portrait double click re-arms it: it snapped the pivot onto him at once (paused) and he stayed screen-centred (1280,722 of
+  2560x1440) through a long walk. A key pan clears it and nothing re-arms it afterwards: over 6 samples (~0.2 h) and repeat move orders the
+  camera never came back; the clear also survives deselection. **No selection arms it and none re-centres it** — a fresh selection of a
+  deselected unit (`kh select`, `addSelectedObject`), a single squad number key, a direct left click on the character, and a portrait single
+  click (per [ui-input](../game/ui-input.md) "Squad bar portraits") each left the camera exactly where it was, with the unit off-screen ~1,400
+  units away as well; every following move order walked him away from the still camera (screens [2090,549]→off). `focus_char` (F) centred the
+  pivot on him (pivot == position) and tracking stayed off (the probe above). Zooming over the world and turning the view kept tracking; holding
+  the pointer at a screen edge while tracked turned the camera instead of panning it, and cleared nothing. So Meitou's rule (arm only on the
+  portrait double click / right click, the number double tap's focus and the new game's start; never on selection) is the original's; live here
+  the double click and the new game's start were re-checked as arming, and a portrait single click and a single number-key press as not moving
+  the camera at all.
 - **Whom the camera tracks** (**Verified**, `FUN_1406b0f90` mode 1 asks the handle's object for its position through vtable `+0x40`, which for a character is `FUN_1405ce680`): a character in a bed or cage (`+0x2f8` set) answers its bed's or cage's position, a **carried** one (`+0x3d4`) answers its **carrier's** position (the carrier handle at `+0x388`, resolved and asked the same way, so a chain of carriers ends at the first one carried by no one), and only otherwise its own (the ragdoll root body's or `+0x48`). So following or centring on a knocked-out character that someone carries keeps the camera on the carrier, at the carrier's position + 10, never on the body on the shoulder (its drawn offset is not used). Meitou: `CharacterFeed.Tracked` / `PlayerInterface.Carrier` for follow, centre (F, portrait), flights and the followed floor, and `CharacterFeed.TrackedPosition` resolves a character in bed to the position of the bed it lies in (`CharacterSnapshot.BedPosition`, rather than the side use node); cages keep the body's own place.
 - The save's `CAMERA` record keeps the pivot position and orientation, the boom and the tracked handle ([saved camera](#saved-camera)).
 
