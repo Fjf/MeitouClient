@@ -102,7 +102,12 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
   boot in Faithful UI mode with `NoPrecompile` (`AndroidGameLoop`: the scene read and `GameBoot` behind the loading screen, then game frames).
 - The loop hooks the interface's screen actions to the host as the other loops do (`ConnectScreenActions`): saves, loads, new games and main-menu
   and feedback requests are the host's, and the exit button ends the run — `AndroidRenderLoop.GameExited` (an engine return while the surface
-  still lives) closes the Activity with it. The options button logs its verdict: the phone has no settings menu to open yet.
+  still lives) closes the Activity with it. The options button opens the phone's settings window: the loop hosts the desktop's own `SettingsMenu`
+  over its frames (`CreateSettingsMenu`, built like `MobileProfile.ApplyTier`'s panel over the boot's overlay and wired by `SettingsLink.Connect`,
+  so the drawer's Options tile shares the same live menu); a press while it is up goes to the panel alone (`TouchInputAdapter`'s `SettingsPress`
+  gesture, no world tap or long-press under it) and a pinch scrolls it before the camera's zoom, the desktop's wheel order; closing the window runs
+  the loop's `SaveSettings` (Lua settings, graphics sliders and switches, the kept preset, the frame limit once moved, the key bindings). Where no
+  overlay came to build the menu with, the tap says so in the log.
 - The game frame runs the character editor's three steps (`EditorCamera`, `OpenPendingEditor`, `ResumeAfterCreation`) beside the camera's per-frame
   apply, as the desktop's `PlaceSceneCameras` does: a new game opens the creation editor on the squad once its world is there, and closing it warms
   the world. **Verified** on the S25: NEW GAME opens the faithful creation editor (tabs, sliders, CONFIRM all touch-operable; a slider's thumb drags
@@ -129,6 +134,18 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
 - The interface draws at the phone's mobile scale (see "Mobile HUD" below); the game's cursor sprite is not drawn and there is no pointer position until
   the first touch, and the keyboard's tools (settings panel, hotkey overview, debug panels) are not wired. A later scene load re-shows the
   loading screen over the UI (`ReleaseWhenGone` frees only its pictures; the next showing loads them again).
+- An installed package that lacks `INTERNET` bricks the game for every later install: Android denies the app's `socket()` (EACCES), the agent's
+  control listener cannot bind, `BootWorld` treats that failure as fatal, and the boot sits on the loading screen forever. The bad package state
+  rides through `install -r` — even an APK that carries the permission boots EACCES until a full `pm uninstall` clears the package
+  (device, x64 emulator, 2026-12-31: `ListenFailedException: port 48410 ... Permission denied` across every build installed over it).
+  Nothing in the repo declares the permission — no committed `AndroidManifest.xml`, no source or project item names it — so whether one build's
+  APK carries it is that machine's merge-cache state: the shared tree's cached build did, clean-cache builds of the same tree did not.
+- `pm uninstall` also deletes the emulator's staged game content (it lives under the app's files dir, as `KENSHI_PATH`); the next boot logs
+  `KENSHI_PATH names no Kenshi folder with data/gamedata.base` and the engine exits 1. Restaging proven on that AVD: bake the Tier-C pack with
+  `tools/Meitou.MobilePack`, mirror the install beside it (minus the launcher's pruned dirs and the files the pack replaces) with `Assets/` and
+  `locale/`, and tar it into one archive; `toybox tar` cannot read an archive from stdin (it ends quietly at 0 bytes), so push the archive to
+  `/data/local/tmp` and extract it as the app: `run-as com.meitou.android tar xzf /data/local/tmp/stage.tgz -C files`, then delete it. The guest
+  reuses the freed blocks, so the host-side disk image grows by far less than the content's size.
 
 ## Launcher Android page
 
@@ -191,9 +208,18 @@ the x64 emulator (Vulkan 1.3 gfxstream); device facts below carry that unless ma
     gestures below), so the plate carries no drag disc; a mode toggle would sit on the game's own marquee, which every drag is. The plate is one of
     the two elements that **yield to the faithful screens** (the layering bullet below): it is arranged and painted under the open windows, and a
     panel that reaches it covers it and takes the presses there.
-  - **Stats + actions popups** (bottom-left, two round discs): the stats popup shows the lead's name, state word and the medical rows (the very rows
-    and values the panel binds, in the game's own life-bar skins). Every line in the popup draws in the cluster's white caption ink (`ClusterInk`):
-    the text box skin's ink the rows first took was dark on the plate's dark fill and unreadable on the phone (S25). While the popup or its own
+  - **Stats + actions popups** (bottom-left, two round discs): the stats popup is the phone's copy of the faithful HUD's medical panel — the original
+    shows a character's blood, its bleeding (a run of `<`, one per 0.05 of the bleed rate), its per-part health and its hunger on that panel's rows
+    and nowhere else (the character sheet carries no health, [ui-screens](game/ui-screens.md) "Medical rows" and the
+    [stats window's panels](game/ui-screens.md#character-stats-runtime-layout)); that panel is a layout corner panel riding the HUD's ≤100% scale,
+    so the phone paints the rows itself: the very rows, arrows, values and life-bar skins the panel binds, names through the game's catalogue, and
+    — with no wheel for the panel's nine-row window on a phone — **every** row, the panel binding its bars grown to the rows while the popup is
+    open (`HudPanels.BindMedicalBars`). Every line in the popup draws in the cluster's white caption ink (`ClusterInk`, the arrows' too: the
+    original's Alert ink is black, made for the parchment): the text box skin's ink the rows first took was dark on the plate's dark fill and
+    unreadable on the phone (S25). The desktop's own row words ride the layout as widgets beside the medical panel, so hiding the panel by name does
+    not reach them: under `MobileUi` `BindMedicalBars` hides each row's name, arrows and value widgets and the header's name and word by name too,
+    or the very same lines draw doubled under the cluster (device, x64 emulator: the rows stood over the world with the popup closed). While the
+    popup or its own
     window is up a third round disc appears **beside the stats button, to its right**, and opens and closes the character's stats window through the
     desktop's own stats-button path (`ToggleWindow("stats")` — the faithful `Kenshi_StatsWindow` with all its panels, at the mobile interface scale,
     the host fitting it to the screen as every window's); opening it closes the medical popup (no double state), the disc stays lit while the window

@@ -1238,7 +1238,9 @@ opens again on such an order.
 
 **Observed** in the original screenshot supplied on 2026-10-15 (1920×1080):
 the window is about 980×650, titled with the character name, with no derived-statistics
-column. Attributes use grey painted uppercase labels, ordered Strength, Toughness,
+column. The sheet holds no health: the game's one per-part health, blood, bleeding and hunger display is the HUD's
+[medical panel](#4-hud-mainbargui) (**Verified**, its Medical rows from the decompile; the [screen catalog](#2-screen-catalog)
+gives this window attributes, skill columns, statistics and description panels only). Attributes use grey painted uppercase labels, ordered Strength, Toughness,
 Dexterity, Perception. Four skill columns use dark standard text and right-aligned
 values, with larger red-brown category headings:
 

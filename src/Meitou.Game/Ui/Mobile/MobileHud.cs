@@ -110,9 +110,11 @@ static class MobileHud
     }
 
     /// <summary>
-    /// The stats popup: the lead's name and state word over the medical rows the panel binds this frame, grown up from the stats button.
-    /// Every line draws in the cluster's white ink like the roster and time plate: the text box skin's ink is dark and this plate's fill is
-    /// dark too, and dark on dark was unreadable on the phone (S25).
+    /// The stats popup: the lead's name and state word over the medical rows the panel binds this frame, grown up from the stats button — every
+    /// row and the original's arrow column with them (the bleeding run, the destroyed and KO warnings, the hunger direction;
+    /// docs/game/ui-screens.md "Medical rows"), the popup being the phone's copy of that panel and having no wheel to scroll a windowed one, so
+    /// the panel binds every row while the popup is open. Every line draws in the cluster's white ink like the roster and time plate: the text
+    /// box skin's ink is dark and this plate's fill is dark too, and dark on dark was unreadable on the phone (S25).
     /// </summary>
     static void AddStatsPopup(PlayerInterface player, List<UiControl> controls, UiBindings b,
         IReadOnlyList<(string Bar, string Name, string Arrows, int? ModBar)> medical, float x, float bottom, float s)
@@ -133,11 +135,22 @@ static class MobileHud
         }
 
         float labelX = plate.X + Pad * s, barX = labelX + (StatsLabel + 6) * s, valueX = barX + (StatsBar + 6) * s;
-        foreach ((string bar, string name, _, int? _) in medical)
+        foreach ((string bar, string name, string arrows, int? modBar) in medical)
         {
-            controls.Add(Text($"mobile-{bar}-name", new(labelX, y + 2 * s, StatsLabel * s, 11 * s), name, "Left VCenter", ClusterInk,
+            controls.Add(Text($"mobile-{bar}-name", new(labelX, y + 2 * s, StatsLabel * s, 11 * s), Loc.Tr(name), "Left VCenter", ClusterInk,
                 RowTextPixels));
-            AddBarLayers(controls, b, bar, new(barX, y + 2 * s, StatsBar * s, 11 * s));
+
+            var barRect = new UiRect(barX, y + 2 * s, StatsBar * s, 11 * s);
+            AddBarLayers(controls, b, bar, barRect);
+
+            // The row's arrows, as the panel places them: right-aligned at the bar's end, clipped to it (a bleeding-out run of '<' can be long).
+            // The original's Alert ink is black, so these carry the popup's white ink too. A mod's bar row takes +/- buttons on the desktop and
+            // nothing here, never arrows.
+            if (modBar is null && arrows.Length > 0)
+                controls.Add(new($"mobile-{bar}-arrows", "Widget", barRect, arrows, "", "", true,
+                    new Dictionary<string, string> { ["TextAlign"] = "Right VCenter", ["FontPixels"] = RowTextPixels.ToString() },
+                    Vector4.Zero, ClusterInk, Pickable: false, Clip: barRect));
+
             controls.Add(Text($"mobile-{bar}-value", new(valueX, y + 2 * s, StatsValue * s, 11 * s),
                 b.Text.GetValueOrDefault(bar + "Value", ""), "Right VCenter", ClusterInk, ValueTextPixels));
             y += StatsRowPitch * s;

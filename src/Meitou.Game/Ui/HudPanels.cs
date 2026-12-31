@@ -968,7 +968,9 @@ sealed class HudPanels(PlayerInterface player)
 
         if (buildingRows is null && lead?.Body is { } body) AddCharacterRows(rows, lead, body);
 
-        int bars = MedicalBars();
+        // The phone's stats popup rides over the hidden panel with room of its own and no wheel to scroll a windowed one: it lists every row,
+        // so the bars grow to the rows there (docs/android-port.md "Mobile HUD").
+        int bars = MedicalBars(player.MobileUi && player.MobileStatsOpen ? rows.Count : 0);
         var shown = ScrolledRows(rows, bars, buildingRows is null ? lead?.Id : null);
         for (int i = 1; i <= bars; i++) BindMedicalBar(b, i, shown);
         MedicalPanelRows.Spread(player.FaithfulHud, b, Math.Min(shown.Count, bars));
@@ -983,15 +985,32 @@ sealed class HudPanels(PlayerInterface player)
                 ["TextColour"] = colour ?? MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText"),
             };
         }
+
+        // The phone lists these rows in its stats popup instead, which reads the bindings bound just above. The desktop's own row words would draw
+        // the same lines again under the cluster, doubled and in the dark template ink: the panel's skins hide as the "MedicalPanel" panel, but the
+        // bars' names, arrows and value widgets, and the header's name and word, are the layout's own widgets and siblings of it, so they take no
+        // part in the panel's hiding (docs/android-port.md "Mobile HUD"; device, x64 emulator: the rows stood over the world with the popup closed).
+        // The popup's own row controls carry a mobile- prefix, so the name hides never reach them.
+        if (player.MobileUi)
+        {
+            b.Hidden.Add("NameText");
+            b.Hidden.Add("HealthText");
+            foreach (var (bar, _, _, _) in _medicalRows)
+            {
+                b.Hidden.Add(bar + "-name");
+                b.Hidden.Add(bar + "-arrows");
+                b.Hidden.Add(bar + "Value");
+            }
+        }
     }
 
     /// <summary>
     /// The panel's rows: the layout's nine and one more for each code mod's meter, added to the HUD layout when it lacks them (the mods register
-    /// after the interface is loaded).
+    /// after the interface is loaded), and at least <paramref name="minRows"/> — what the phone's stats popup asks for when it lists every row.
     /// </summary>
-    int MedicalBars()
+    int MedicalBars(int minRows)
     {
-        int bars = MedicalPanelRows.LayoutBars + Simulation.Bodies.ModMeters.All.Count;
+        int bars = Math.Max(MedicalPanelRows.LayoutBars + Simulation.Bodies.ModMeters.All.Count, minRows);
         if (bars == MedicalPanelRows.LayoutBars) return bars;
 
         string last = $"LifeBar{bars}";
