@@ -216,6 +216,13 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
             ConnectScreenActions();
             Console.WriteLine($"android   the world booted in {watch.Elapsed.TotalSeconds:0.0} s");
             PrecompileActiveShaders();
+
+            // The phone's boot has no command line, so the dev marker file names the agent control port instead
+            // (AndroidDevHooks, docs/agent-playtest.md); the frames poll the socket it binds. Without the marker nothing binds,
+            // as on a shipped build. The desktop and Metal loops sit InitControl at this same boot point, after the settings.
+            if (AndroidDevHooks.Read() is { } devHooks)
+                host.GameOptions.ControlPort = devHooks.ControlPort;
+            host.AgentChannel.InitControl();
         }
         catch (LoadingHost.LoadingCancelledException)
         {
@@ -556,6 +563,10 @@ sealed class AndroidGameLoop(GameHost host, IAndroidSurfaceHost surface)
         host.CharacterEditor.EditorCamera();
         host.CharacterEditor.OpenPendingEditor();
         host.CharacterEditor.ResumeAfterCreation();
+        host.AgentChannel.PollControl();   // the agent socket, its queue and the deferred replies, the desktop's and Metal's once-a-frame step
+        // The desktop's MoveCamera opens with this: a timed `camera ... --over` move is eased by the tick, which ends it and replies to the
+        // command. Left out, the move never advanced or answered and every later command queued behind the unanswered one (docs/android-port.md).
+        host.AgentWorld.ControlCameraMoveTick();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
         // The desktop's PlaceSceneCameras' title step: it holds the title's swap of the character source (and the rest of the title's view),
         // and running it every frame is what hands them back to the gameplay when the title closes. Without it the game drew the title's
